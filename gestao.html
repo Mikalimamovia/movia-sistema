@@ -971,6 +971,8 @@ function App({ sb, session, onSignOut }) {
   const setCatalogOrder = (ids) => setData(d => ({ ...d, catalogOrder: ids }));
   const updateCatalogSettings = (patch) => setData(d => ({ ...d, catalogSettings: { ...d.catalogSettings, ...patch } }));
   const publishCatalog = async () => {
+    // trava: nunca publica uma vitrine vazia (apagaria o catálogo das clientes)
+    if (!data.products || data.products.length === 0) { setPublishState('empty'); return; }
     setPublishState('publishing');
     try {
       const ord = new Map((data.catalogOrder || []).map((id, i) => [id, i]));
@@ -2784,6 +2786,7 @@ function TabsManager({ products, tabs, catalogUrl, onAdd, onUpdate, onDelete, on
         <div className="bg-neutral-900 border border-neutral-700 p-3 mb-3 flex flex-wrap items-center gap-3">
           <span className="text-[13px] text-neutral-200 flex-1 min-w-[200px]">Aba salva no sistema. Falta <b>publicar o catálogo</b> para ela aparecer às clientes.</span>
           <button className="fw-btn" onClick={onPublish} disabled={publishState === 'publishing'}><Check size={14} />{publishState === 'publishing' ? 'Publicando...' : 'Publicar agora'}</button>
+          {publishState === 'empty' && <div className="w-full text-[12px] text-white border border-white p-2">Publicação bloqueada: não há nenhum produto cadastrado. Isso apagaria a vitrine das clientes.</div>}
         </div>
       )}
       {tabs.length === 0 && !editing && <div className="text-neutral-600 text-sm bg-neutral-950 border border-neutral-800 p-4 text-center">Nenhuma aba criada ainda.</div>}
@@ -2949,6 +2952,7 @@ function CatalogTab({ sb, onReplacePhotos, products, settings, order, onOrder, t
           </button>
           {!waNumber && <div className="text-[12px] text-white bg-neutral-900 border border-white p-2 mb-4">Preencha e salve o número de WhatsApp antes de publicar.</div>}
           {publishState === 'published' && <div className="text-[12px] text-neutral-300 bg-neutral-900 border border-neutral-700 p-2 mb-4">Catálogo publicado com sucesso.</div>}
+          {publishState === 'empty' && <div className="text-[12px] text-white bg-neutral-900 border border-white p-2 mb-4">Publicação bloqueada: não há nenhum produto cadastrado no sistema. Publicar agora apagaria a vitrine das clientes. Confira a aba Produtos (ou restaure o backup) antes de publicar.</div>}
           {publishState === 'error' && <div className="text-[12px] text-white bg-neutral-900 border border-white p-2 mb-4">Erro ao publicar. Confira se rodou o catalog-setup.sql no Supabase.</div>}
           {publishState === 'no_tabs' && <div className="text-[12px] text-white bg-neutral-900 border border-white p-2 mb-4">Catálogo publicado, mas as <b>abas ainda não</b>: falta rodar o <b>supabase-abas.sql</b> no Supabase (uma vez só) e publicar de novo.</div>}
 
