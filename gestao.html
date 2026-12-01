@@ -487,6 +487,37 @@ function tabState(t, now) {
   if (b !== null && now > b) return 'ended';
   return 'live';
 }
+// preço promocional vigente (aba promocional no ar; menor preço vence)
+function livePromoFor(tabs, p, now) {
+  let best = null;
+  (tabs || []).forEach(tb => {
+    if (!tb || tb.kind !== 'promo' || tabState(tb, now) !== 'live') return;
+    const pr = Number((tb.prices || {})[p.id]);
+    if (pr > 0 && pr < Number(p.retail) && (!best || pr < best.price)) best = { price: pr, tabId: tb.id, name: tb.name };
+  });
+  return best;
+}
+// reserva peças (pedido pendente já tira do estoque); guarda em "applied" quanto realmente saiu
+function reserveItems(products, items) {
+  const out = products.map(p => ({ ...p, variants: p.variants.map(v => ({ ...v })) }));
+  const its = items.map(i => {
+    const prod = out.find(p => p.id === i.productId);
+    const v = prod && prod.variants.find(x => x.color === i.color && x.size === i.size);
+    let applied = 0;
+    if (v) { applied = Math.min(Math.max(0, v.stock), i.qty); v.stock -= applied; }
+    return { ...i, applied };
+  });
+  return { products: out, items: its };
+}
+function releaseItems(products, items) {
+  const out = products.map(p => ({ ...p, variants: p.variants.map(v => ({ ...v })) }));
+  items.forEach(i => {
+    const prod = out.find(p => p.id === i.productId);
+    const v = prod && prod.variants.find(x => x.color === i.color && x.size === i.size);
+    if (v) v.stock += (i.applied || 0);
+  });
+  return out;
+}
 function tabSlug(name) { return String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); }
 function fmtTabDate(s) { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(s || ''); return m ? m[3] + '/' + m[2] + ' às ' + m[4] + ':' + m[5] : ''; }
 
@@ -598,6 +629,7 @@ function App({ sb, session, onSignOut }) {
   const [menuOpen, setMenuOpen] = useState(false);
   // proteção contra dois aparelhos/abas sobrescreverem um ao outro: versão que este aparelho conhece
   const verRef = useRef(null);
+  const dataRef = useRef(null);
   const skipSave = useRef(false);
   const dirty = useRef(false);
   const sameTime = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return !isNaN(x) && !isNaN(y) && x === y; };
@@ -697,6 +729,38 @@ function App({ sb, session, onSignOut }) {
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis); };
   }, [data === null]);
 
+  dataRef.current = data;
+  // ---- pedidos feitos no catálogo: entram aqui como "pendente" e já reservam as peças ----
+  useEffect(() => {
+    if (data === null || !sb) return;
+    let stop = false;
+    const pull = async () => {
+      try {
+        const { data: rows, error } = await sb.from('catalog_orders').select('id,customer,total,created_at,lines,payment,coupon,discount')
+          .not('lines', 'is', null).is('order_imported_at', null).order('created_at', { ascending: true }).limit(50);
+        if (error || !rows || !rows.length || stop || !dataRef.current) return;
+        setData(d => {
+          let products = d.products; const orders = [...d.orders]; const known = new Set(orders.map(o => o.catalogId).filter(Boolean));
+          const nm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+          rows.forEach(r => {
+            if (known.has(r.id) || !Array.isArray(r.lines)) return;
+            const r0 = reserveItems(products, r.lines.map(l => ({ productId: l.productId, productName: l.name, color: l.color, size: l.size, qty: Number(l.qty) || 1, price: Number(l.price) || 0, basePrice: Number(l.basePrice) || Number(l.price) || 0, promoTabId: l.promoTabId || null, promoName: l.promoName || null })));
+            products = r0.products;
+            const cl = d.clients.find(c => nm(c.name) === nm(r.customer));
+            orders.push({ id: uid('order'), source: 'catalogo', catalogId: r.id, date: localISO(new Date(r.created_at)), createdAt: r.created_at, clientId: cl ? cl.id : null, clientName: r.customer || 'Cliente do catálogo', items: r0.items, status: 'pendente', payment: r.payment || '', coupon: r.coupon || '', discount: Number(r.discount) || 0, notes: '' });
+          });
+          return { ...d, products, orders };
+        });
+        try { await sb.from('catalog_orders').update({ order_imported_at: new Date().toISOString() }).in('id', rows.map(r => r.id)); } catch (e) {}
+      } catch (e) { /* tabela ainda sem as colunas novas: ignora */ }
+    };
+    pull();
+    const iv = setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 30000);
+    const onVis = () => { if (document.visibilityState === 'visible') pull(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { stop = true; clearInterval(iv); document.removeEventListener('visibilitychange', onVis); };
+  }, [data === null]);
+
   // ---- derived (must run on every render, even while data is still loading) ----
   const safeData = data || emptyData();
   const lowStock = useMemo(() => {
@@ -714,6 +778,8 @@ function App({ sb, session, onSignOut }) {
   const revenueThisMonth = salesThisMonth.reduce((s, x) => s + x.total, 0);
   const profitThisMonth = salesThisMonth.reduce((s, x) => s + x.profit, 0);
   const pendingOrders = safeData.orders.filter(o => o.status === 'pendente').length;
+  const awaiting = safeData.orders.filter(o => o.source === 'catalogo' && o.status === 'pendente');
+  const awaitingInfo = { count: awaiting.length, pieces: awaiting.reduce((s, o) => s + o.items.reduce((a, i) => a + i.qty, 0), 0), since: awaiting.length ? awaiting[0].createdAt || awaiting[0].date : null };
 
   const revenueByMonth = useMemo(() => {
     const map = {};
@@ -832,13 +898,13 @@ function App({ sb, session, onSignOut }) {
         const prod = products.find(p => p.id === item.productId);
         if (prod) {
           const variant = prod.variants.find(v => v.color === item.color && v.size === item.size);
-          if (variant) variant.stock = Math.max(0, variant.stock - item.qty);
+          if (variant && !sale.skipStock) variant.stock = Math.max(0, variant.stock - item.qty);
           costTotal += (prod.cost || 0) * item.qty;
         }
       });
-      const { receive, ...saleBase } = sale;
-      const total = sale.items.reduce((s, i) => s + i.price * i.qty, 0);
-      const saleId = uid('sale');
+      const { receive, skipStock, ...saleBase } = sale;
+      const total = Math.max(0, sale.items.reduce((s, i) => s + i.price * i.qty, 0) - (sale.discount || 0));
+      const saleId = sale.id || uid('sale');
       const client = d.clients.find(c => c.id === sale.clientId);
       // venda "a receber": entra como venda, mas o dinheiro só entra no caixa quando cada parcela for marcada como recebida
       if (receive) {
@@ -951,6 +1017,30 @@ function App({ sb, session, onSignOut }) {
   const deleteFinance = (id) => setData(d => ({ ...d, finance: d.finance.filter(f => f.id !== id) }));
 
   const addOrder = (order) => setData(d => ({ ...d, orders: [...d.orders, { ...order, id: uid('order') }] }));
+  const patchOrder = (id, patch) => setData(d => ({ ...d, orders: d.orders.map(o => o.id === id ? { ...o, ...patch } : o) }));
+  const approveOrder = (id, opt) => {
+    const o = (dataRef.current || data).orders.find(x => x.id === id);
+    if (!o || o.status !== 'pendente') return;
+    const client = (dataRef.current || data).clients.find(c => c.id === opt.clientId);
+    const saleId = uid('sale');
+    registerSale({ id: saleId, skipStock: true, date: todayISO(), clientId: opt.clientId || null, clientName: client ? client.name : o.clientName, type: 'varejo', items: o.items.map(i => ({ productId: i.productId, productName: i.productName, color: i.color, size: i.size, qty: i.qty, price: i.price, basePrice: i.basePrice, promoTabId: i.promoTabId, promoName: i.promoName })), payMethod: opt.payMethod, discount: o.discount || 0, orderId: o.id, receive: opt.receive || null });
+    patchOrder(id, { status: 'aprovado', saleId, clientId: opt.clientId || o.clientId || null, approvedAt: new Date().toISOString() });
+  };
+  const rejectOrder = (id) => setData(d => {
+    const o = d.orders.find(x => x.id === id); if (!o || o.status !== 'pendente') return d;
+    return { ...d, products: releaseItems(d.products, o.items), orders: d.orders.map(x => x.id === id ? { ...x, status: 'reprovado', items: x.items.map(i => ({ ...i, applied: 0 })) } : x) };
+  });
+  const reopenOrder = (id) => setData(d => {
+    const o = d.orders.find(x => x.id === id); if (!o || o.status !== 'reprovado') return d;
+    const r = reserveItems(d.products, o.items);
+    return { ...d, products: r.products, orders: d.orders.map(x => x.id === id ? { ...x, status: 'pendente', items: r.items } : x) };
+  });
+  const editOrderItems = (id, items) => setData(d => {
+    const o = d.orders.find(x => x.id === id); if (!o || o.status !== 'pendente') return d;
+    const freed = releaseItems(d.products, o.items);
+    const r = reserveItems(freed, items);
+    return { ...d, products: r.products, orders: d.orders.map(x => x.id === id ? { ...x, items: r.items, edited: true } : x) };
+  });
   const updateOrderStatus = (id, status) => setData(d => ({ ...d, orders: d.orders.map(o => o.id === id ? { ...o, status } : o) }));
   const deleteOrder = (id) => setData(d => ({ ...d, orders: d.orders.filter(o => o.id !== id) }));
 
@@ -1079,6 +1169,7 @@ function App({ sb, session, onSignOut }) {
           <div className="fw-mono text-[10px] text-neutral-600 mb-2">
             {saveState === 'saving' ? 'salvando...' : saveState === 'error' ? 'erro ao salvar' : saveState === 'conflict' ? 'outro aparelho salvou: dados recarregados, refaça a última alteração' : saveState === 'synced' ? 'dados atualizados de outro aparelho' : 'dados salvos'}
           </div>
+          <div className="fw-mono text-[10px] text-neutral-600 mb-1">versão 01/12 · pedidos com aprovação</div>
           <div className="flex gap-3 mb-2 text-[11px]">
             <button className="text-neutral-400 hover:text-white underline" onClick={() => {
               try { const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), data }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'backup-movia-' + localISO() + '.json'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { /* ignora */ }
@@ -1104,7 +1195,7 @@ function App({ sb, session, onSignOut }) {
         {tab === 'dashboard' && (
           <DashboardTab
             revenueThisMonth={revenueThisMonth} profitThisMonth={profitThisMonth}
-            pendingOrders={pendingOrders} lowStock={lowStock}
+            pendingOrders={pendingOrders} lowStock={lowStock} awaiting={awaitingInfo} onOpenOrders={() => { setTab('orders'); window.scrollTo(0, 0); }}
             revenueByMonth={revenueByMonth} salesByType={salesByType}
             clients={data.clients} storeName={(data.catalogSettings && data.catalogSettings.storeName) || 'movia.'}
             todaySummary={agendaSummary(data, localISO())} onOpenAgenda={() => { setTab('agenda'); window.scrollTo(0, 0); }}
@@ -1122,7 +1213,7 @@ function App({ sb, session, onSignOut }) {
           <StockTab products={data.products} onSetStock={setVariantStock} onUpdateProduct={updateProduct} />
         )}
         {tab === 'sales' && (
-          <SalesTab products={data.products} clients={data.clients} sales={data.sales} onRegister={registerSale} onDelete={deleteSale} onConvert={convertSaleToReceivable} onOpenAgenda={() => { setTab('agenda'); window.scrollTo(0, 0); }} />
+          <SalesTab catalogTabs={data.catalogTabs} products={data.products} clients={data.clients} sales={data.sales} onRegister={registerSale} onDelete={deleteSale} onConvert={convertSaleToReceivable} onOpenAgenda={() => { setTab('agenda'); window.scrollTo(0, 0); }} />
         )}
         {tab === 'purchases' && (
           <PurchasesTab products={data.products} purchases={data.purchases} onRegister={registerPurchase} onDelete={deletePurchase} />
@@ -1145,7 +1236,7 @@ function App({ sb, session, onSignOut }) {
           <ExpensesTab finance={data.finance} sales={data.sales} onAdd={addFinance} onDelete={deleteFinance} />
         )}
         {tab === 'orders' && (
-          <OrdersTab products={data.products} clients={data.clients} orders={data.orders} onAdd={addOrder} onUpdateStatus={updateOrderStatus} onDelete={deleteOrder} />
+          <OrdersTab products={data.products} clients={data.clients} orders={data.orders} catalogTabs={data.catalogTabs} onApprove={approveOrder} onReject={rejectOrder} onReopen={reopenOrder} onEditItems={editOrderItems} onAdd={addOrder} onUpdateStatus={updateOrderStatus} onDelete={deleteOrder} />
         )}
         {tab === 'catalog' && (
           <CatalogTab
@@ -2363,9 +2454,18 @@ function ActivityTab({ tabs, compact, onOpenActivity, traffic, onTraffic }) {
 }
 
 
-function DashboardTab({ revenueThisMonth, profitThisMonth, pendingOrders, lowStock, revenueByMonth, salesByType, clients, storeName, todaySummary, onOpenAgenda, catalogTabs, onOpenActivity, traffic, onTraffic }) {
+function DashboardTab({ awaiting, onOpenOrders, revenueThisMonth, profitThisMonth, pendingOrders, lowStock, revenueByMonth, salesByType, clients, storeName, todaySummary, onOpenAgenda, catalogTabs, onOpenActivity, traffic, onTraffic }) {
   return (
     <div>
+      {awaiting && awaiting.count > 0 && (
+        <button onClick={onOpenOrders} className="w-full text-left mb-4 px-4 py-3 border border-yellow-500 bg-yellow-400/10 text-yellow-300 flex items-start gap-3 hover:bg-yellow-400/20">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+          <span className="text-sm leading-snug">
+            <b>{awaiting.count} pedido{awaiting.count > 1 ? 's' : ''} do catálogo aguardando aprovação</b> ({awaiting.pieces} peça{awaiting.pieces > 1 ? 's' : ''} reservada{awaiting.pieces > 1 ? 's' : ''}{awaiting.since ? ', o mais antigo de ' + new Date(awaiting.since).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}).
+            <span className="block text-[12px] text-yellow-200/80">Essas peças já saíram do estoque. Aprove ou reprove para não prender a peça e perder venda. Toque para abrir Pedidos.</span>
+          </span>
+        </button>
+      )}
       {sb && <ActivityTab compact tabs={catalogTabs || []} onOpenActivity={onOpenActivity} traffic={traffic} onTraffic={onTraffic} />}
       {todaySummary && <TodayCard summary={todaySummary} onOpen={onOpenAgenda} />}
       <div className="fw-clip bg-neutral-950 border border-neutral-800 border-b-2 border-b-white px-4 md:px-6 py-5 mb-8 flex flex-wrap gap-4 md:gap-6">
@@ -3623,7 +3723,7 @@ function InstallmentsEditor({ total, n, dates, onChange }) {
   );
 }
 
-function SalesTab({ products, clients, sales, onRegister, onDelete, onConvert, onOpenAgenda }) {
+function SalesTab({ catalogTabs, products, clients, sales, onRegister, onDelete, onConvert, onOpenAgenda }) {
   const [convId, setConvId] = useState(null);
   const [clientId, setClientId] = useState('');
   const [payMethod, setPayMethod] = useState('pix');
@@ -3643,8 +3743,10 @@ function SalesTab({ products, clients, sales, onRegister, onDelete, onConvert, o
 
   const addToCart = () => {
     if (!selectedProduct || !pick.color || !pick.size || !pick.qty) return;
-    const price = type === 'atacado' ? selectedProduct.wholesale : selectedProduct.retail;
-    setCart(c => [...c, { productId: pick.productId, productName: selectedProduct.name, color: pick.color, size: pick.size, qty: Number(pick.qty), price }]);
+    const promo = type === 'atacado' ? null : livePromoFor(catalogTabs, selectedProduct, Date.now());
+    const base = type === 'atacado' ? selectedProduct.wholesale : selectedProduct.retail;
+    const price = promo ? promo.price : base;
+    setCart(c => [...c, { productId: pick.productId, productName: selectedProduct.name, color: pick.color, size: pick.size, qty: Number(pick.qty), price, basePrice: base, promoTabId: promo ? promo.tabId : null, promoName: promo ? promo.name : null }]);
     setPick({ productId: '', color: '', size: '', qty: 1 });
   };
   const removeFromCart = (i) => setCart(c => c.filter((_, idx) => idx !== i));
@@ -3718,8 +3820,8 @@ function SalesTab({ products, clients, sales, onRegister, onDelete, onConvert, o
                 <tbody>
                   {cart.map((i, idx) => (
                     <tr key={idx}>
-                      <td>{i.productName}</td><td>{i.color}</td><td>{i.size}</td><td>{i.qty}</td>
-                      <td>{formatBRL(i.price)}</td><td>{formatBRL(i.price * i.qty)}</td>
+                      <td>{i.productName}{i.promoName && <span className="ml-2 text-[10px] border border-yellow-500 text-yellow-300 px-1.5 py-0.5 rounded whitespace-nowrap">PROMO: {i.promoName}</span>}</td><td>{i.color}</td><td>{i.size}</td><td>{i.qty}</td>
+                      <td>{i.promoName && <span className="line-through text-neutral-500 mr-1">{formatBRL(i.basePrice)}</span>}{formatBRL(i.price)}</td><td>{formatBRL(i.price * i.qty)}</td>
                       <td><button onClick={() => removeFromCart(idx)} className="fw-btn-ghost"><X size={12} /></button></td>
                     </tr>
                   ))}
@@ -3764,7 +3866,7 @@ function SalesTab({ products, clients, sales, onRegister, onDelete, onConvert, o
               {sales.length === 0 && <tr><td colSpan={6} className="text-neutral-600 text-center py-6">Nenhuma venda registrada.</td></tr>}
               {[...sales].reverse().map(s => (
                 <tr key={s.id}>
-                  <td>{s.date}</td><td>{s.clientName}{s.payMethod && <span className="ml-2 text-[10px] border border-neutral-700 text-neutral-300 px-1.5 py-0.5 rounded">{PAY_LABELS[s.payMethod]}</span>}{s.onCredit && <span className="ml-2 text-[10px] border border-neutral-600 text-neutral-400 px-1.5 py-0.5 rounded">a receber</span>}</td><td className="capitalize">{s.type}</td>
+                  <td>{s.date}</td><td>{s.clientName}{(() => { const ps = [...new Set((s.items || []).filter(i => i.promoName).map(i => i.promoName))]; return ps.length ? <span className="ml-2 text-[10px] border border-yellow-500 text-yellow-300 px-1.5 py-0.5 rounded whitespace-nowrap" title="Venda com preço promocional">PROMO: {ps.join(', ')}</span> : null; })()}{s.orderId && <span className="ml-2 text-[10px] border border-neutral-700 text-neutral-300 px-1.5 py-0.5 rounded">pedido do catálogo</span>}{s.payMethod && <span className="ml-2 text-[10px] border border-neutral-700 text-neutral-300 px-1.5 py-0.5 rounded">{PAY_LABELS[s.payMethod]}</span>}{s.onCredit && <span className="ml-2 text-[10px] border border-neutral-600 text-neutral-400 px-1.5 py-0.5 rounded">a receber</span>}</td><td className="capitalize">{s.type}</td>
                   <td>{formatBRL(s.total)}</td>
                   <td className={s.profit >= 0 ? 'text-white' : 'text-white'}>{formatBRL(s.profit)}</td>
                   <td className="whitespace-nowrap">
@@ -4172,7 +4274,106 @@ function ExpensesTab({ finance, sales, onAdd, onDelete }) {
 
 // ---------- Orders ----------
 const ORDER_STATUS = ['pendente', 'enviado', 'entregue'];
-function OrdersTab({ products, clients, orders, onAdd, onUpdateStatus, onDelete }) {
+function CatalogOrderCard({ o, products, clients, catalogTabs, onApprove, onReject, onEditItems }) {
+  const [mode, setMode] = useState('view'); // view | edit | approve
+  const [items, setItems] = useState(o.items);
+  const [pick, setPick] = useState({ productId: '', color: '', size: '', qty: 1 });
+  const [clientId, setClientId] = useState(o.clientId || '');
+  const [payMethod, setPayMethod] = useState(o.payment === 'cartao' ? 'credito' : (PAY_LABELS[o.payment] ? o.payment : 'pix'));
+  const [inst, setInst] = useState({ n: 1, dates: [addDaysISO(localISO(), 30)] });
+  const [err, setErr] = useState('');
+  const sp = products.find(p => p.id === pick.productId);
+  const colors = sp ? [...new Set(sp.variants.map(v => v.color))] : [];
+  const sizes = sp && pick.color ? [...new Set(sp.variants.filter(v => v.color === pick.color).map(v => v.size))] : [];
+  const sub = o.items.reduce((s, i) => s + i.price * i.qty, 0);
+  const total = Math.max(0, sub - (o.discount || 0));
+  const parcelado = payMethod === 'credito' || payMethod === 'crediario';
+  const hhmm = o.createdAt ? new Date(o.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : o.date;
+  const addItem = () => {
+    if (!sp || !pick.color || !pick.size || !pick.qty) return;
+    const promo = livePromoFor(catalogTabs, sp, Date.now());
+    setItems(l => [...l, { productId: sp.id, productName: sp.name, color: pick.color, size: pick.size, qty: Number(pick.qty), price: promo ? promo.price : sp.retail, basePrice: sp.retail, promoTabId: promo ? promo.tabId : null, promoName: promo ? promo.name : null }]);
+    setPick({ productId: '', color: '', size: '', qty: 1 });
+  };
+  const confirmApprove = () => {
+    if (payMethod === 'crediario' && !clientId) { setErr('Para crediário, escolha a cliente cadastrada.'); return; }
+    if (parcelado && (inst.dates.length !== inst.n || inst.dates.some(x => !x))) { setErr('Informe o vencimento de todas as parcelas.'); return; }
+    onApprove(o.id, { clientId: clientId || null, payMethod, receive: parcelado ? { n: inst.n, dates: inst.dates } : null });
+  };
+  return (
+    <div className="bg-neutral-950 border border-yellow-600 p-4 mb-3">
+      <div className="flex flex-wrap items-center gap-2 mb-2">
+        <span className="text-white font-semibold">{o.clientName}</span>
+        <span className="text-[11px] text-neutral-500">{hhmm}</span>
+        <span className="text-[10px] border border-yellow-500 text-yellow-300 px-1.5 py-0.5 rounded">AGUARDANDO APROVAÇÃO</span>
+        {o.edited && <span className="text-[10px] border border-neutral-600 text-neutral-300 px-1.5 py-0.5 rounded">editado</span>}
+        {o.payment && <span className="text-[10px] text-neutral-400">pagamento escolhido: {o.payment === 'cartao' ? 'cartão' : o.payment}</span>}
+      </div>
+      {mode === 'edit' ? (
+        <div>
+          <table className="w-full fw-table mb-3">
+            <thead><tr><th>Produto</th><th>Cor</th><th>Tam.</th><th>Qtd</th><th>Preço</th><th></th></tr></thead>
+            <tbody>{items.map((i, idx) => (
+              <tr key={idx}><td>{i.productName}{i.promoName && <span className="ml-2 text-[10px] text-yellow-300">PROMO: {i.promoName}</span>}</td><td>{i.color}</td><td>{i.size}</td>
+                <td><input type="number" min="1" className="fw-input" style={{ width: 70 }} value={i.qty} onChange={e => setItems(l => l.map((x, k) => k === idx ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x))} /></td>
+                <td>{formatBRL(i.price)}</td>
+                <td><button className="fw-btn-ghost" onClick={() => setItems(l => l.filter((_, k) => k !== idx))}><X size={12} /></button></td></tr>
+            ))}</tbody>
+          </table>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end mb-3">
+            <Field label="Produto"><select className="fw-input" value={pick.productId} onChange={e => setPick({ productId: e.target.value, color: '', size: '', qty: 1 })}><option value="">Selecione</option>{products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+            <Field label="Cor"><select className="fw-input" value={pick.color} onChange={e => setPick(p => ({ ...p, color: e.target.value }))} disabled={!sp}><option value="">Selecione</option>{colors.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>
+            <Field label="Tamanho"><select className="fw-input" value={pick.size} onChange={e => setPick(p => ({ ...p, size: e.target.value }))} disabled={!pick.color}><option value="">Selecione</option>{sizes.map(s => <option key={s} value={s}>{s}</option>)}</select></Field>
+            <Field label="Qtd"><input type="number" min="1" className="fw-input" value={pick.qty} onChange={e => setPick(p => ({ ...p, qty: e.target.value }))} /></Field>
+            <button onClick={addItem} className="fw-btn justify-center"><Plus size={14} />Adicionar peça</button>
+          </div>
+          <div className="flex gap-2">
+            <button className="fw-btn" disabled={items.length === 0} onClick={() => { onEditItems(o.id, items); setMode('view'); }}><Check size={14} />Salvar alterações</button>
+            <button className="fw-btn-ghost" onClick={() => { setItems(o.items); setMode('view'); }}>Cancelar</button>
+          </div>
+          <div className="text-[11px] text-neutral-500 mt-2">Ao salvar, o estoque reservado é ajustado para o novo pedido.</div>
+        </div>
+      ) : (
+        <div>
+          <table className="w-full fw-table mb-2">
+            <thead><tr><th>Produto</th><th>Cor</th><th>Tam.</th><th>Qtd</th><th>Preço</th></tr></thead>
+            <tbody>{o.items.map((i, idx) => (
+              <tr key={idx}><td>{i.productName}{i.promoName && <span className="ml-2 text-[10px] border border-yellow-500 text-yellow-300 px-1.5 py-0.5 rounded whitespace-nowrap">PROMO: {i.promoName}</span>}{i.applied < i.qty && <span className="ml-2 text-[10px] text-red-400">só havia {i.applied} em estoque</span>}</td><td>{i.color}</td><td>{i.size}</td><td>{i.qty}</td>
+                <td>{i.promoName && <span className="line-through text-neutral-500 mr-1">{formatBRL(i.basePrice)}</span>}{formatBRL(i.price)}</td></tr>
+            ))}</tbody>
+          </table>
+          <div className="fw-mono text-white font-bold mb-3">{o.discount > 0 ? <span className="text-neutral-400 text-[12px] font-normal mr-2">cupom {o.coupon || ''} −{formatBRL(o.discount)}</span> : null}Total: {formatBRL(total)}</div>
+        </div>
+      )}
+      {mode === 'approve' && (
+        <div className="border-t border-neutral-800 pt-3 mb-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+            <Field label="Cliente"><ClientPicker clients={clients} value={clientId} onChange={setClientId} /></Field>
+            <Field label="Forma de pagamento (combinada no WhatsApp)">
+              <select className="fw-input" value={payMethod} onChange={e => { setPayMethod(e.target.value); setErr(''); }}>
+                <option value="pix">Pix</option><option value="debito">Débito</option><option value="credito">Crédito (parcelado)</option><option value="crediario">Crediário (acerto com a gestora)</option>
+              </select>
+            </Field>
+          </div>
+          {parcelado && <InstallmentsEditor total={total} n={inst.n} dates={inst.dates} onChange={setInst} />}
+          {err && <div className="text-[12px] text-red-400 mb-2">{err}</div>}
+          <div className="flex gap-2"><button className="fw-btn" onClick={confirmApprove}><Check size={14} />Confirmar aprovação</button><button className="fw-btn-ghost" onClick={() => setMode('view')}>Voltar</button></div>
+          <div className="text-[11px] text-neutral-500 mt-2">Ao aprovar, a venda é registrada (com o valor promocional) e a baixa do estoque fica definitiva.</div>
+        </div>
+      )}
+      {mode === 'view' && (
+        <div className="flex flex-wrap gap-2">
+          <button className="fw-btn" onClick={() => setMode('approve')}><Check size={14} />Aprovar</button>
+          <button className="fw-btn-ghost" onClick={() => { setItems(o.items); setMode('edit'); }}>Editar</button>
+          <button className="fw-btn-ghost" onClick={() => { if (confirm('Reprovar este pedido? As peças voltam para o estoque.')) onReject(o.id); }}>Reprovar</button>
+        </div>
+      )}
+    </div>
+  );
+}
+function OrdersTab({ products, clients, orders, catalogTabs, onApprove, onReject, onReopen, onEditItems, onAdd, onUpdateStatus, onDelete }) {
+  const awaiting = orders.filter(o => o.source === 'catalogo' && o.status === 'pendente');
+  const others = orders.filter(o => !(o.source === 'catalogo' && o.status === 'pendente'));
   const [clientId, setClientId] = useState('');
   const [date, setDate] = useState(todayISO());
   const [notes, setNotes] = useState('');
@@ -4198,6 +4399,12 @@ function OrdersTab({ products, clients, orders, onAdd, onUpdateStatus, onDelete 
 
   return (
     <div>
+      {awaiting.length > 0 && (
+        <Section title={`Aguardando aprovação (${awaiting.length})`}>
+          <div className="text-[12px] text-yellow-300/90 mb-2">Pedidos feitos no catálogo. As peças já estão reservadas (fora do estoque) até você aprovar ou reprovar.</div>
+          {awaiting.map(o => <CatalogOrderCard key={o.id + '|' + o.items.map(i => i.qty + i.color + i.size + i.productId).join()} o={o} products={products} clients={clients} catalogTabs={catalogTabs} onApprove={onApprove} onReject={onReject} onEditItems={onEditItems} />)}
+        </Section>
+      )}
       <Section title="Novo pedido">
         <div className="bg-neutral-950 border border-neutral-800 p-4 mb-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-4">
@@ -4246,16 +4453,22 @@ function OrdersTab({ products, clients, orders, onAdd, onUpdateStatus, onDelete 
           <table className="w-full fw-table">
             <thead><tr><th>Data</th><th>Cliente</th><th>Itens</th><th>Status</th><th></th></tr></thead>
             <tbody>
-              {orders.length === 0 && <tr><td colSpan={5} className="text-neutral-600 text-center py-6">Nenhum pedido registrado.</td></tr>}
-              {[...orders].reverse().map(o => (
+              {others.length === 0 && <tr><td colSpan={5} className="text-neutral-600 text-center py-6">Nenhum pedido registrado.</td></tr>}
+              {[...others].reverse().map(o => (
                 <tr key={o.id}>
                   <td>{o.date}</td><td>{o.clientName}</td>
-                  <td>{o.items.map(i => `${i.productName} (${i.color}/${i.size} x${i.qty})`).join(', ')}</td>
+                  <td>{o.source === 'catalogo' && <span className="text-[10px] border border-neutral-700 text-neutral-300 px-1.5 py-0.5 rounded mr-1">catálogo</span>}{o.items.map(i => `${i.productName} (${i.color}/${i.size} x${i.qty})${i.promoName ? ' [promo ' + i.promoName + ']' : ''}`).join(', ')}</td>
                   <td>
+                    {o.source === 'catalogo' ? (
+                      <span className="whitespace-nowrap">
+                        <span className={'text-[10px] px-1.5 py-0.5 rounded border ' + (o.status === 'aprovado' ? 'border-green-500 text-green-400' : 'border-red-500 text-red-400')}>{o.status}</span>
+                        {o.status === 'reprovado' && <button className="fw-btn-ghost ml-2" onClick={() => onReopen(o.id)}>Reabrir</button>}
+                      </span>
+                    ) : (
                     <select className="fw-input" value={o.status} onChange={e => onUpdateStatus(o.id, e.target.value)}
                       style={{ color: '#ffffff', fontWeight: o.status === 'pendente' ? 700 : 400, fontStyle: o.status === 'enviado' ? 'italic' : 'normal', textDecoration: o.status === 'pendente' ? 'underline' : 'none' }}>
                       {ORDER_STATUS.map(s => <option key={s} value={s}>{s}</option>)}
-                    </select>
+                    </select>)}
                   </td>
                   <td><button onClick={() => onDelete(o.id)} className="fw-btn-ghost"><Trash2 size={13} /></button></td>
                 </tr>
