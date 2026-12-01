@@ -17,10 +17,11 @@
   .t-line { border-color: var(--line) !important; } .t-card { background-color: var(--card) !important; }
   .t-hover:hover { color: var(--fg) !important; }
   .tabs-row { scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs-row::-webkit-scrollbar { display: none; }
-  .wa-float { position: fixed; left: 16px; bottom: 20px; z-index: 25; display: flex; align-items: center; justify-content: center; gap: 8px; width: 56px; height: 56px; background: #25D366; color: #fff; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.28); font-family: 'Inter', sans-serif; font-weight: 700; font-size: 14px; text-decoration: none; }
+  .wa-float { position: fixed; left: 16px; bottom: 20px; z-index: 25; display: flex; align-items: center; justify-content: center; gap: 8px; width: 56px; height: 56px; background: #25D366; color: #fff; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.28); font-family: 'Jost', sans-serif; font-weight: 700; font-size: 14px; text-decoration: none; }
   .wa-float span { display: none; }
+  @media (max-width: 639px) { .wa-float { display: none !important; } }
   @media (min-width: 640px) { .wa-float { width: auto; padding: 0 20px 0 16px; } .wa-float span { display: inline; } }
-  .tab-btn { font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 600; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line); color: var(--soft); background: transparent; white-space: nowrap; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; transition: background .15s ease, color .15s ease, border-color .15s ease; }
+  .tab-btn { font-family: 'Jost', sans-serif; font-size: 13px; font-weight: 600; padding: 10px 18px; border-radius: 2px; border: 1px solid var(--line); color: var(--soft); background: transparent; white-space: nowrap; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; transition: background .15s ease, color .15s ease, border-color .15s ease; }
   .tab-btn.selected { background: var(--fg); color: var(--bg); border-color: var(--fg); }
   .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
   .tab-btn.selected .tab-dot { background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
@@ -29,10 +30,29 @@
   .tab-btn.promo .tab-dot, .tab-btn.promo.selected .tab-dot { background: #fff; box-shadow: none; }
   @media (prefers-reduced-motion: no-preference) { .tab-btn.promo:not(.selected) { animation: promoPulse 1.8s ease-in-out infinite; } }
   @keyframes promoPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 60, 50, 0.55); } 50% { box-shadow: 0 0 0 9px rgba(255, 60, 50, 0); } }
-  .promo-tag { position: absolute; top: 0; left: 0; background: #000; color: #fff; border: 1px solid rgba(255,255,255,.55); border-top: 0; border-left: 0; font-family: 'Inter', sans-serif; font-weight: 800; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; padding: 7px 12px; z-index: 2; }
+  .promo-tag { position: absolute; top: 0; left: 0; background: #000; color: #fff; border: 1px solid rgba(255,255,255,.55); border-top: 0; border-left: 0; font-family: 'Jost', sans-serif; font-weight: 800; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; padding: 7px 12px; z-index: 2; }
   .promo-hero { border-left: 5px solid var(--accent); padding: 4px 0 4px 14px; margin-top: 18px; }
-  .promo-valid { display: inline-block; background: var(--accent); color: #fff; font-family: 'Inter', sans-serif; font-weight: 800; font-size: 13px; letter-spacing: .03em; padding: 8px 14px; margin-top: 14px; }
-  .promo-badge { position: absolute; top: 10px; right: 10px; background: var(--accent); color: #fff; font-family: 'Inter', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: .04em; padding: 5px 9px; }
+  .promo-valid { display: inline-block; background: var(--accent); color: #fff; font-family: 'Jost', sans-serif; font-weight: 800; font-size: 13px; letter-spacing: .03em; padding: 8px 14px; margin-top: 14px; }
+  .promo-badge { position: absolute; top: 10px; right: 10px; background: var(--accent); color: #fff; font-family: 'Jost', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: .04em; padding: 5px 9px; }
+  .hero-box { position: relative; overflow: hidden; width: 100%; aspect-ratio: 4 / 5; background: #e9e1d6; }
+  @media (min-width: 640px) { .hero-box { aspect-ratio: 16 / 7; } }
+  .hero-slide { position: absolute; inset: 0; will-change: opacity, transform; }
+  .hero-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero-dot { width: 28px; height: 24px; background: none; border: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
+  .hero-dot i { display: block; width: 22px; height: 2px; background: rgba(255,255,255,.5); }
+  .hero-dot.on i { background: #fff; }
+  .row-scroll { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .row-scroll::-webkit-scrollbar { display: none; }
+  .row-scroll > * { scroll-snap-align: start; flex: 0 0 44vw; max-width: 240px; }
+  @media (min-width: 1024px) { .row-scroll > * { flex-basis: 23%; max-width: none; } }
+  .sheet { position: fixed; inset: 0; z-index: 40; overflow-y: auto; background: var(--bg); color: var(--fg); -webkit-overflow-scrolling: touch; }
+  .thumb-round { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: none; border: 2px solid transparent; outline: 1px solid var(--line); outline-offset: 1px; background: var(--card); cursor: pointer; padding: 0; }
+  .thumb-round.on { border-color: var(--fg); outline-color: var(--fg); }
+  .icon-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--fg); cursor: pointer; position: relative; }
+  .tile-cat { display: block; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: var(--fg); }
+  .size-btn { min-width: 52px; height: 48px; padding: 0 12px; border: 1px solid var(--line); background: transparent; color: var(--fg); font-family: 'Jost', sans-serif; font-size: 14px; }
+  .size-btn.selected { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .size-btn.soldout { color: var(--faint); cursor: not-allowed; background: linear-gradient(to top right, transparent calc(50% - 0.7px), var(--faint) 50%, transparent calc(50% + 0.7px)); }
   #root:empty::before {
     content: 'Carregando catálogo...';
     color: #666; font-family: monospace; font-size: 12px; display: block; padding: 24px;
@@ -173,16 +193,16 @@ const PAYMENT_METHODS = [
 function Fonts() {
   return (
     <style>{`
-      @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+      @import url('https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600;700&display=swap');
 
-      .f-display { font-family: 'Poppins', sans-serif; }
-      .f-body { font-family: 'Inter', sans-serif; }
-      .f-mono { font-family: 'JetBrains Mono', monospace; }
-      .eyebrow { font-family: 'Inter', sans-serif; text-transform: uppercase; letter-spacing: 0.16em; font-size: 11px; color: var(--muted); }
+      .f-display { font-family: 'Jost', sans-serif; }
+      .f-body { font-family: 'Jost', sans-serif; }
+      .f-mono { font-family: 'Jost', sans-serif; font-variant-numeric: tabular-nums; }
+      .eyebrow { font-family: 'Jost', sans-serif; text-transform: uppercase; letter-spacing: 0.16em; font-size: 11px; color: var(--muted); }
 
       .fw-input {
         background: transparent; border: 1px solid var(--line); color: var(--fg);
-        padding: 10px 12px; font-size: 14px; outline: none; width: 100%; font-family: 'Inter', sans-serif;
+        padding: 10px 12px; font-size: 14px; outline: none; width: 100%; font-family: 'Jost', sans-serif;
       }
       .fw-input:focus { border-color: var(--fg); }
       .fw-input option { color: #111111; background: #ffffff; }
@@ -190,14 +210,14 @@ function Fonts() {
 
       .search-input {
         background: transparent; border: 1px solid var(--line); color: var(--fg);
-        padding: 10px 16px; font-size: 13px; outline: none; border-radius: 999px; font-family: 'Inter', sans-serif;
+        padding: 10px 16px; font-size: 13px; outline: none; border-radius: 2px; font-family: 'Jost', sans-serif;
       }
       .search-input::placeholder { color: var(--faint); }
       .search-input:focus { border-color: var(--fg); }
 
       .pill {
-        font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 500;
-        padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted);
+        font-family: 'Jost', sans-serif; font-size: 12px; font-weight: 500;
+        padding: 8px 16px; border-radius: 2px; border: 1px solid var(--line); color: var(--muted);
         background: transparent; transition: border-color 0.15s ease, color 0.15s ease;
         white-space: nowrap;
       }
@@ -214,8 +234,8 @@ function Fonts() {
       .btn-primary:disabled { opacity: 0.35; }
 
       .size-pill {
-        font-family: 'Inter', sans-serif; font-size: 11.5px; font-weight: 500;
-        padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted);
+        font-family: 'Jost', sans-serif; font-size: 11.5px; font-weight: 500;
+        padding: 8px 14px; border-radius: 2px; border: 1px solid var(--line); color: var(--muted);
         background: transparent; transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
       }
       .size-pill.selected { background: var(--fg); color: var(--bg); border-color: var(--fg); }
@@ -228,7 +248,7 @@ function Fonts() {
       .size-pill.soldout:hover { border-color: var(--line); }
 
       .details-toggle {
-        font-family: 'Inter', sans-serif; font-size: 12px; color: var(--muted);
+        font-family: 'Jost', sans-serif; font-size: 12px; color: var(--muted);
         text-decoration: underline; text-underline-offset: 2px;
         background: none; border: none; padding: 0; cursor: pointer;
         display: inline-block; transform-origin: left center;
@@ -362,161 +382,230 @@ function Lightbox({ photos, index, onClose, onNav }) {
   );
 }
 
-function LookCard({ product, promo, onAddToCart, onOpenLightbox, onView, activeSourceKey }) {
+const IconBag = (p) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg>;
+const IconSearch = (p) => <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>;
+const IconBack = (p) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>;
+const IconWa = (p) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 20l1.3-4.2A8 8 0 1 1 8.4 18.8z"/></svg>;
+
+// capa com até 3 fotos em transição (a 2ª e a 3ª só são baixadas quando chega a vez: economiza tráfego)
+const heroSrc = (u) => u;
+const heroSmall = (u) => (/_o\.jpg(\?|$)/.test(u || '') ? u.replace(/_o\.jpg/, '_m.jpg') : u);
+function HeroSlider({ images, effect, kicker, title, onCta, ctaLabel }) {
+  const n = images.length;
+  const [idx, setIdx] = useState(0);
+  const [prev, setPrev] = useState(0);
+  const [maxSeen, setMaxSeen] = useState(0);
+  const [reduced] = useState(() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } });
+  const go = (to) => { setIdx(cur => { setPrev(cur); return to; }); setMaxSeen(m => Math.max(m, to)); };
+  useEffect(() => {
+    if (n < 2 || reduced) return;
+    const iv = setInterval(() => { if (document.visibilityState === 'visible') setIdx(cur => { const nx = (cur + 1) % n; setPrev(cur); setMaxSeen(m => Math.max(m, nx)); return nx; }); }, 6000);
+    return () => clearInterval(iv);
+  }, [n, reduced]);
+  const touch = useRef(null);
+  const slideStyle = (i) => {
+    const on = i === idx;
+    if (effect === 'slide') {
+      const off = on ? 0 : (i === prev ? -100 : 100);
+      return { transform: 'translateX(' + off + '%)', transition: reduced ? 'none' : 'transform 0.9s cubic-bezier(0.65,0,0.35,1)', zIndex: on ? 2 : 1 };
+    }
+    if (effect === 'zoom') {
+      return { opacity: on ? 1 : 0, transform: on ? 'scale(1.09)' : 'scale(1)', transition: reduced ? 'none' : (on ? 'opacity 1.2s ease, transform 7s linear' : 'opacity 1.2s ease, transform 0s linear 1.2s'), zIndex: on ? 2 : 1 };
+    }
+    return { opacity: on ? 1 : 0, transition: reduced ? 'none' : 'opacity 1.4s ease', zIndex: on ? 2 : 1 };
+  };
+  return (
+    <div className="hero-box" aria-roledescription="carrossel"
+      onTouchStart={e => { touch.current = e.touches[0].clientX; }}
+      onTouchEnd={e => { if (touch.current === null || n < 2) return; const d = e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(d) > 45) go(d < 0 ? (idx + 1) % n : (idx - 1 + n) % n); }}>
+      {images.map((u, i) => i <= maxSeen + 1 ? (
+        <div key={u} className="hero-slide" style={slideStyle(i)} aria-hidden={i !== idx}>
+          <img src={heroSmall(u)} srcSet={heroSmall(u) + ' 900w, ' + heroSrc(u) + ' 1600w'} sizes="100vw" alt="" decoding="async"
+            fetchpriority={i === 0 ? 'high' : 'low'} loading={i === 0 ? 'eager' : 'lazy'} />
+        </div>
+      ) : null)}
+      <div style={{ position: 'absolute', inset: 0, zIndex: 3, background: 'linear-gradient(to top, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 55%)', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4, color: '#fff' }}>
+       <div className="max-w-6xl mx-auto px-6 pt-6 pb-7 sm:pb-12">
+        {kicker && <div className="eyebrow" style={{ color: 'rgba(255,255,255,.85)', marginBottom: 10 }}>{kicker}</div>}
+        <h1 className="f-display" style={{ margin: 0, fontWeight: 300, letterSpacing: '-0.02em', lineHeight: 1.04, fontSize: 'clamp(34px, 7vw, 68px)', whiteSpace: 'pre-line' }}>{title}</h1>
+        <button onClick={onCta} className="btn-primary mt-5" style={{ background: '#fff', color: '#111', height: 48, padding: '0 26px' }}>{ctaLabel}</button>
+        {n > 1 && (
+          <div style={{ display: 'flex', marginTop: 14, marginLeft: -4 }} role="tablist" aria-label="Fotos da capa">
+            {images.map((u, i) => <button key={i} className={'hero-dot' + (i === idx ? ' on' : '')} aria-label={'Foto ' + (i + 1)} aria-selected={i === idx} onClick={() => go(i)}><i /></button>)}
+          </div>
+        )}
+       </div>
+      </div>
+    </div>
+  );
+}
+
+function ProductCard({ product, promo, onOpen }) {
+  const photos = product.photos || [];
+  const variants = product.variants || [];
+  const allOutOfStock = variants.length > 0 && variants.every(v => !v.inStock);
+  const price = promo ? promo.price : product.price;
+  return (
+    <button className="look-card tile-cat w-full" onClick={() => onOpen(product)} aria-label={product.name + ', ' + formatBRL(price)}>
+      <div className="look-photo relative overflow-hidden t-card" style={{ aspectRatio: '4 / 5' }}>
+        {photos[0] ? (
+          <img src={thumbOf(photos[0])} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover"
+            style={allOutOfStock ? { filter: 'grayscale(1)', opacity: 0.45 } : undefined} />
+        ) : (<div className="w-full h-full flex items-center justify-center"><span className="eyebrow">sem foto</span></div>)}
+        {promo && <span className="promo-tag">Promoção</span>}
+        {promo && !allOutOfStock && <span className="promo-badge">-{Math.round((1 - promo.price / product.price) * 100)}%</span>}
+        {allOutOfStock && (<div className="absolute inset-0 flex items-center justify-center"><span className="eyebrow t-fg border-t border-b t-line py-2" style={{ letterSpacing: '0.3em' }}>ESGOTADO</span></div>)}
+      </div>
+      <div className="pt-3">
+        <div className="f-body text-[15px] leading-snug" style={{ color: 'var(--fg)' }}>{product.name}</div>
+        <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+          {promo && <span className="f-mono text-[13px] line-through" style={{ color: 'var(--faint)' }}>{formatBRL(product.price)}</span>}
+          <span className="f-mono text-[15px]" style={{ color: promo ? 'var(--accent)' : 'var(--fg)', fontWeight: promo ? 600 : 400 }}>{formatBRL(price)}</span>
+        </div>
+        {promo && <div className="eyebrow mt-1" style={{ color: 'var(--fg)', letterSpacing: '0.1em' }}>Promoção · {promo.tab}</div>}
+      </div>
+    </button>
+  );
+}
+
+function ProductSheet({ product, promo, onClose, onAddToCart, onOpenLightbox, onOpenCart, itemCount, waHref, onWaClick, activeSourceKey }) {
   const photos = product.photos || [];
   const variants = product.variants || [];
   const allOutOfStock = variants.length > 0 && variants.every(v => !v.inStock);
   const availableColors = [...new Set(variants.filter(v => v.inStock).map(v => v.color))];
-  const allColors = [...new Set(variants.map(v => v.color))]; // inclui as esgotadas (aparecem riscadas)
-  const [selectedColor, setSelectedColor] = useState(availableColors[0] || null);
-  const [soldMsg, setSoldMsg] = useState('');
-  const soldTimer = useRef(null);
-  const showSold = (text) => {
-    setSoldMsg(text);
-    clearTimeout(soldTimer.current);
-    soldTimer.current = setTimeout(() => setSoldMsg(''), 2500);
-  };
-  const [selectedSize, setSelectedSize] = useState(null);
+  const allColors = [...new Set(variants.map(v => v.color))];
+  const [color, setColor] = useState(availableColors[0] || null);
+  const [size, setSize] = useState(null);
   const [qty, setQty] = useState(1);
-  const [showDetails, setShowDetails] = useState(false);
-
-  const sizesForColor = variants.filter(v => v.color === selectedColor);
-  const hasSoldOut = variants.some(v => !v.inStock);
-  const canAdd = selectedColor && selectedSize && !allOutOfStock;
-  const sourceKey = `${product.id}-0`;
-
-  const openPhotos = (ph, i, key) => { if (onView) onView(product); onOpenLightbox(ph, i, key); };
+  const [main, setMain] = useState(0);
+  const [msg, setMsg] = useState('');
+  const [added, setAdded] = useState(false);
+  const timer = useRef(null);
+  const flash = (m) => { setMsg(m); clearTimeout(timer.current); timer.current = setTimeout(() => setMsg(''), 2500); };
+  useEffect(() => { const k = (e) => { if (e.key === 'Escape') onClose(); }; document.addEventListener('keydown', k); const prevOv = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.removeEventListener('keydown', k); document.body.style.overflow = prevOv; clearTimeout(timer.current); }; }, []);
+  const sizes = variants.filter(v => v.color === color);
+  const canAdd = color && size && !allOutOfStock;
+  const price = promo ? promo.price : product.price;
+  const hasSold = variants.some(v => !v.inStock);
   const add = () => {
     if (!canAdd) return;
-    onAddToCart({ productId: product.id, name: product.name, color: selectedColor, size: selectedSize, price: promo ? promo.price : product.price, oldPrice: promo ? product.price : null, promoTab: promo ? promo.tabId : null, qty });
-    setQty(1);
+    onAddToCart({ productId: product.id, name: product.name, color, size, price, oldPrice: promo ? product.price : null, promoTab: promo ? promo.tabId : null, qty });
+    setQty(1); setAdded(true); setTimeout(() => setAdded(false), 2200);
   };
-
+  const sourceKey = product.id + '-' + main;
   return (
-    <div className="look-card h-full flex flex-col">
-      <div
-        className="look-photo relative overflow-hidden t-card cursor-pointer"
-        style={{ aspectRatio: '4 / 5' }}
-        onClick={() => photos.length && openPhotos(photos, 0, sourceKey)}
-      >
-        {photos[0] ? (
-          <img
-            src={thumbOf(photos[0])} alt={product.name} loading="lazy" decoding="async"
-            className="w-full h-full object-cover"
-            style={{
-              ...(allOutOfStock ? { filter: 'grayscale(1)', opacity: 0.45 } : {}),
-              viewTransitionName: activeSourceKey === sourceKey ? 'active-photo' : 'none',
-            }}
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <span className="eyebrow">sem foto</span>
-          </div>
-        )}
-        {promo && <span className="promo-tag">Promoção</span>}
-        {promo && !allOutOfStock && <span className="promo-badge">-{Math.round((1 - promo.price / product.price) * 100)}%</span>}
-        {allOutOfStock && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="eyebrow t-fg border-t border-b t-line py-2.5" style={{ letterSpacing: '0.3em', paddingLeft: '4px', paddingRight: '4px' }}>ESGOTADO</span>
-          </div>
-        )}
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={product.name}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 5, backgroundColor: 'var(--bgA)', backdropFilter: 'blur(8px)', borderBottom: '1px solid var(--line)' }}>
+        <div className="max-w-6xl mx-auto flex items-center justify-between px-2 sm:px-6" style={{ height: 56 }}>
+          <button className="icon-btn" onClick={onClose} aria-label="Voltar ao catálogo"><IconBack /></button>
+          <span className="f-display" style={{ fontSize: 22, fontWeight: 500, letterSpacing: '-0.02em' }}>{product.category || ''}</span>
+          <button className="icon-btn" onClick={onOpenCart} aria-label={'Sacola, ' + itemCount + ' itens'}><IconBag />{itemCount > 0 && <span style={{ position: 'absolute', top: 6, right: 4, background: 'var(--fg)', color: 'var(--bg)', fontSize: 10, minWidth: 16, height: 16, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{itemCount}</span>}</button>
+        </div>
       </div>
-
-      {photos.length > 1 && (
-        <div className="flex flex-wrap gap-1.5 mt-2">
-          {photos.map((ph, i) => (
-            <img
-              key={i} src={thumbOf(ph)} alt="" loading="lazy" decoding="async"
-              onClick={() => openPhotos(photos, i, `${product.id}-${i}`)}
-              className="w-11 h-11 object-cover cursor-pointer opacity-70 hover:opacity-100 transition-opacity"
-              style={{ viewTransitionName: activeSourceKey === `${product.id}-${i}` ? 'active-photo' : 'none' }}
-            />
-          ))}
+      <div className="max-w-6xl mx-auto md:grid md:grid-cols-2 md:gap-12 md:px-6 md:py-8" style={{ paddingBottom: 110 }}>
+        <div>
+          <div className="relative overflow-hidden t-card cursor-pointer" style={{ aspectRatio: '4 / 5' }} onClick={() => photos.length && onOpenLightbox(photos, main, sourceKey)}>
+            {photos[main] ? <img src={photos[main]} alt={product.name} decoding="async" className="w-full h-full object-cover" style={{ ...(allOutOfStock ? { filter: 'grayscale(1)', opacity: 0.45 } : {}), viewTransitionName: activeSourceKey === sourceKey ? 'active-photo' : 'none' }} /> : <div className="w-full h-full flex items-center justify-center"><span className="eyebrow">sem foto</span></div>}
+            {promo && <span className="promo-tag">Promoção</span>}
+            {photos.length > 1 && <span style={{ position: 'absolute', right: 12, bottom: 12, background: 'var(--bg)', color: 'var(--fg)', fontSize: 11, padding: '4px 8px' }}>{main + 1} / {photos.length}</span>}
+          </div>
+          {photos.length > 1 && (
+            <div style={{ display: 'flex', gap: 10, overflowX: 'auto', padding: '12px 20px 4px' }} className="md:px-0 tabs-row">
+              {photos.map((ph, i) => <img key={i} src={thumbOf(ph)} alt={'Foto ' + (i + 1)} loading="lazy" decoding="async" className={'thumb-round' + (i === main ? ' on' : '')} onClick={() => setMain(i)} />)}
+            </div>
+          )}
         </div>
-      )}
+        <div className="px-5 pt-6 md:px-0 md:pt-0">
+          {product.category && <div className="eyebrow mb-2">{product.category}</div>}
+          <h2 className="f-display" style={{ margin: 0, fontSize: 'clamp(26px, 5vw, 36px)', fontWeight: 400, letterSpacing: '-0.01em', lineHeight: 1.1 }}>{product.name}</h2>
+          <div className="mt-3 flex items-baseline gap-3 flex-wrap">
+            <span className="f-mono" style={{ fontSize: 28, fontWeight: promo ? 600 : 500, color: promo ? 'var(--accent)' : 'var(--fg)' }}>{formatBRL(price)}</span>
+            {promo && <span className="f-mono line-through" style={{ fontSize: 16, color: 'var(--faint)' }}>{formatBRL(product.price)}</span>}
+          </div>
+          {promo && <div className="eyebrow mt-2" style={{ color: 'var(--fg)', border: '1px solid var(--fg)', display: 'inline-block', padding: '3px 8px' }}>Promoção · {promo.tab}</div>}
+          {promo && <div className="f-body text-[12px] mt-2" style={{ color: 'var(--muted)' }}>Valor promocional válido {promo.end ? 'até ' + fmtTabDate(promo.end) + ' ou ' : ''}enquanto durarem os estoques.</div>}
 
-      <div className="pt-4 flex flex-col flex-1">
-        {product.category && <div className="eyebrow mb-1.5">{product.category}</div>}
-        <div className="f-display text-[19px] leading-snug font-semibold" style={{ color: 'var(--fg)' }}>{product.name}</div>
-        {(product.description || product.notes) && (
-          <div className="mt-1.5">
-            <button
-              onClick={() => { if (!showDetails && onView) onView(product); setShowDetails(s => !s); }}
-              className="details-toggle"
-            >Detalhes da peça</button>
-            {showDetails && (
-              <div className="mt-2">
-                {product.description && <div className="f-body text-[13px] t-muted leading-relaxed">{product.description}</div>}
-                {product.notes && <div className="f-body text-[12px] t-muted italic mt-1">{product.notes}</div>}
+          {allColors.length > 0 && (
+            <div className="mt-7">
+              <div className="f-body text-[13px] mb-2">Cor: <b style={{ fontWeight: 500 }}>{color || '—'}</b></div>
+              <div className="flex flex-wrap gap-2">
+                {allColors.map(c => { const ok = availableColors.includes(c); return (
+                  <button key={c} aria-disabled={!ok} title={ok ? c : c + ' — esgotado'}
+                    onClick={() => { if (!ok) { flash(c + ' esgotada no momento'); return; } setColor(c); setSize(null); setMsg(''); }}
+                    className={'size-pill ' + (color === c ? 'selected' : '') + (ok ? '' : ' soldout')}>{c}</button>); })}
               </div>
-            )}
+            </div>
+          )}
+          {color && sizes.length > 0 && (
+            <div className="mt-6">
+              <div className="f-body text-[13px] mb-2">Tamanho{size ? <>: <b style={{ fontWeight: 500 }}>{size}</b></> : ''}</div>
+              <div className="flex flex-wrap gap-2">
+                {sizes.map(v => (
+                  <button key={v.size} aria-disabled={!v.inStock} title={v.inStock ? v.size : v.size + ' — esgotado'}
+                    onClick={() => { if (!v.inStock) { flash('Tamanho ' + v.size + ' esgotado nesta cor'); return; } setSize(v.size); setMsg(''); }}
+                    className={'size-btn ' + (size === v.size ? 'selected' : '') + (v.inStock ? '' : ' soldout')}>{v.size}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="f-body text-[12px] mt-3" style={{ color: msg ? 'var(--fg)' : 'var(--muted)', minHeight: 18 }}>
+            {msg || (allOutOfStock ? 'Peça esgotada no momento.' : (color && size ? 'Disponível em estoque.' : (hasSold ? 'Opções riscadas estão esgotadas.' : '')))}
           </div>
-        )}
 
-        {allColors.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mt-4">
-            {allColors.map(c => {
-              const inStock = availableColors.includes(c);
-              return (
-                <button
-                  key={c}
-                  aria-disabled={!inStock}
-                  title={inStock ? c : c + ' — esgotado'}
-                  onClick={() => { if (!inStock) { showSold(c + ' esgotada no momento'); return; } setSelectedColor(c); setSelectedSize(null); setSoldMsg(''); }}
-                  className={`size-pill ${selectedColor === c ? 'selected' : ''} ${inStock ? '' : 'soldout'}`}
-                >{c}</button>
-              );
-            })}
+          <div className="mt-5 flex items-center gap-3">
+            <span className="eyebrow">Quantidade</span>
+            <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--line)' }}>
+              <button className="icon-btn" style={{ width: 44, height: 44 }} onClick={() => setQty(q => Math.max(1, q - 1))} aria-label="Diminuir">−</button>
+              <span className="f-mono" style={{ minWidth: 28, textAlign: 'center' }}>{qty}</span>
+              <button className="icon-btn" style={{ width: 44, height: 44 }} onClick={() => setQty(q => q + 1)} aria-label="Aumentar">+</button>
+            </div>
           </div>
-        )}
 
-        {selectedColor && sizesForColor.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mt-2">
-            {sizesForColor.map(v => (
-              <button
-                key={v.size}
-                aria-disabled={!v.inStock}
-                title={v.inStock ? v.size : v.size + ' — esgotado'}
-                onClick={() => { if (!v.inStock) { showSold('Tamanho ' + v.size + ' esgotado nesta cor'); return; } setSelectedSize(v.size); setSoldMsg(''); }}
-                className={`size-pill ${selectedSize === v.size ? 'selected' : ''} ${v.inStock ? '' : 'soldout'}`}
-              >{v.size}</button>
-            ))}
-          </div>
-        )}
-
-        {(soldMsg || (hasSoldOut && !allOutOfStock)) && (
-          <div className="f-body text-[11px] mt-2" style={{ color: soldMsg ? 'var(--fg)' : 'var(--faint)', minHeight: '16px' }}>
-            {soldMsg || 'Opções riscadas estão esgotadas.'}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-4 mt-5 pt-4 border-t t-line">
-          <span className="flex flex-col leading-tight whitespace-nowrap">
-            {promo && <span className="f-mono text-[12px] line-through" style={{ color: 'var(--faint)' }}>{formatBRL(product.price)}</span>}
-            <span className="f-mono text-[17px]" style={{ color: promo ? 'var(--accent)' : 'var(--fg)', fontWeight: promo ? 600 : 400 }}>{formatBRL(promo ? promo.price : product.price)}</span>
-          </span>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="eyebrow" style={{ letterSpacing: '0.08em' }}>qtd</span>
-            <input
-              type="number" min="1" value={qty}
-              onChange={e => setQty(Math.max(1, Number(e.target.value) || 1))}
-              className="fw-input w-11 text-center"
-              style={{ padding: '5px 4px', fontSize: '13px', width: '44px', flex: 'none' }}
-            />
-          </div>
+          {(product.description || product.notes) && (
+            <div className="mt-8 pt-5 border-t t-line">
+              <div className="eyebrow mb-3">Detalhes da peça</div>
+              {product.description && <p className="f-body text-[15px] leading-relaxed" style={{ margin: 0, color: 'var(--soft)' }}>{product.description}</p>}
+              {product.notes && <p className="f-body text-[13px] t-muted italic mt-2" style={{ margin: 0 }}>{product.notes}</p>}
+            </div>
+          )}
         </div>
-
-        {promo && (
-          <div className="f-body text-[11px] mt-2 leading-snug" style={{ color: 'var(--muted)' }}>
-            Valor promocional válido {promo.end ? 'até ' + fmtTabDate(promo.end) + ' ou ' : ''}enquanto durarem os estoques.
-          </div>
-        )}
-
-        <button onClick={add} disabled={!canAdd} className="btn-primary w-full mt-3">
-          {allOutOfStock ? 'Esgotado' : !selectedColor ? 'Escolha a cor' : !selectedSize ? 'Escolha o tamanho' : 'Adicionar à sacola'}
-        </button>
+      </div>
+      <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 6, backgroundColor: 'var(--bgA)', backdropFilter: 'blur(8px)', borderTop: '1px solid var(--line)' }}>
+        <div className="max-w-6xl mx-auto flex gap-2 px-5 sm:px-6 py-3 items-center">
+          <button onClick={add} disabled={!canAdd && !added} className="btn-primary flex-1" style={{ height: 52 }}>
+            {added ? 'Adicionado à sacola ✓' : allOutOfStock ? 'Esgotado' : !color ? 'Escolha a cor' : !size ? 'Escolha o tamanho' : 'Adicionar à sacola'}
+          </button>
+          {added && <button onClick={onOpenCart} className="btn-primary" style={{ height: 52, background: 'transparent', color: 'var(--fg)', border: '1px solid var(--fg)' }}>Ver sacola</button>}
+          {waHref && !added && <a href={waHref} target="_blank" rel="noopener noreferrer" onClick={onWaClick} aria-label="Tirar dúvida pelo WhatsApp" className="icon-btn" style={{ width: 52, height: 52, border: '1px solid var(--fg)' }}><IconWa /></a>}
+        </div>
       </div>
     </div>
+  );
+}
+
+function SiteFooter({ catalog, site, onWa }) {
+  const ig = (site.instagram || '').replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
+  const phone = String(catalog.whatsapp_number || '').replace(/\D/g, '');
+  const phoneShow = phone.length >= 12 ? '(' + phone.slice(2, 4) + ') ' + phone.slice(4, phone.length - 4) + '-' + phone.slice(-4) : phone;
+  return (
+    <footer style={{ background: '#111', color: '#fff' }}>
+      <div className="max-w-6xl mx-auto px-6 py-12 grid gap-10 sm:grid-cols-3">
+        <div><img src={LOGO_DATA_URI_WHITE} alt={catalog.store_name || 'movia.'} style={{ height: 30, width: 'auto' }} /></div>
+        <div className="f-body text-[14px]" style={{ color: '#d6d6d6' }}>
+          <div className="eyebrow" style={{ color: '#fff', marginBottom: 10 }}>Atendimento</div>
+          {phone && <a href={'https://wa.me/' + phone} target="_blank" rel="noopener noreferrer" onClick={onWa} style={{ color: '#d6d6d6', textDecoration: 'underline' }}>WhatsApp {phoneShow}</a>}
+          {site.hours && <div style={{ marginTop: 6, whiteSpace: 'pre-line' }}>{site.hours}</div>}
+        </div>
+        <div className="f-body text-[14px]" style={{ color: '#d6d6d6' }}>
+          {ig && <><div className="eyebrow" style={{ color: '#fff', marginBottom: 10 }}>Instagram</div><a href={'https://instagram.com/' + ig} target="_blank" rel="noopener noreferrer" style={{ color: '#d6d6d6', textDecoration: 'underline' }}>@{ig}</a></>}
+          {site.cnpj && <div style={{ marginTop: ig ? 18 : 0, fontSize: 12, color: '#a8a8a8', whiteSpace: 'pre-line' }}>{site.cnpj}</div>}
+        </div>
+      </div>
+      <div className="max-w-6xl mx-auto px-6 pb-28 f-body text-center" style={{ fontSize: 11, color: '#8a8a8a' }}>
+        Este catálogo usa um identificador anônimo para medir visitas e melhorar a sua experiência. Nenhum dado pessoal é coletado.
+      </div>
+    </footer>
   );
 }
 
@@ -532,6 +621,7 @@ function App() {
       const k = keyOf(u); const b = (p.photoBytes || [])[i]; if (k && b) sizes[k] = b;
       const kt = keyOf(thumbOf(u)); const bt = (p.thumbBytes || [])[i]; if (kt && bt) sizes[kt] = bt;
     }));
+    if (catalog.site && catalog.site.heroSizes) Object.keys(catalog.site.heroSizes).forEach(k => { if (catalog.site.heroSizes[k]) sizes[k] = catalog.site.heroSizes[k]; });
     let seen = {}; try { seen = JSON.parse(localStorage.getItem('movia_img_seen') || '{}'); } catch (e) { seen = {}; }
     const pending = new Set(); let sentApi = false;
     let apiBytes = 0; try { apiBytes = new Blob([JSON.stringify(catalog)]).size; } catch (e) { apiBytes = 0; }
@@ -542,7 +632,7 @@ function App() {
       if (po) { try { po.takeRecords().forEach(take); } catch (e) { /* ignora */ } }
       const nowT = Date.now(); let img = 0, n = 0, unk = 0;
       pending.forEach(k => {
-        const ttl = /_[ot]\.jpg$/.test(k) ? 365 * 864e5 : 3600e3;   // foto leve fica 1 ano no aparelho; antiga só 1 hora
+        const ttl = /_[otm]\.jpg$/.test(k) ? 365 * 864e5 : 3600e3;   // foto leve fica 1 ano no aparelho; antiga só 1 hora
         const t0 = seen[k]; if (t0 && nowT - t0 < ttl) return;     // já estava no aparelho: não gasta tráfego
         seen[k] = nowT; if (sizes[k]) { img += sizes[k]; n++; } else unk++;
       });
@@ -562,6 +652,13 @@ function App() {
   const [clientName, setClientName] = useState('');
   const [lightbox, setLightbox] = useState(null);
   const [cartCollapsed, setCartCollapsed] = useState(false);
+  const [sheetId, setSheetId] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    const onPop = () => setSheetId(null);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState(null);
   const [activeTabId, setActiveTabId] = useState(null);
@@ -882,54 +979,52 @@ function App() {
     return matchesCategory && matchesSearch;
   });
 
+  // ---- visual novo: capa, seções e folha de produto ----
+  const site = (catalog.site && typeof catalog.site === 'object') ? catalog.site : {};
+  const heroImages = (Array.isArray(site.heroImages) ? site.heroImages : []).filter(Boolean).slice(0, 3);
+  const isMain = !activeTab && !activeCategory && !search.trim();
+  const newOnes = catalog.products.filter(p => p.isNew).slice(0, 8);
+  const featuredOnes = catalog.products.filter(p => p.featured).slice(0, 8);
+  const catTiles = categories.map(c => { const p = baseProducts.find(x => x.category === c && x.photos && x.photos[0]); return { name: c, photo: p ? thumbOf(p.photos[0]) : null }; });
+  const sheetProduct = sheetId ? byId[sheetId] : null;
+  const openSheet = (p) => { trackProductView(p); setSheetId(p.id); try { window.history.pushState({ sheet: 1 }, ''); } catch (e) { /* ignora */ } };
+  const closeSheet = () => { try { if (window.history.state && window.history.state.sheet) { window.history.back(); return; } } catch (e) { /* ignora */ } setSheetId(null); };
+  const goCatalog = () => { const el = document.getElementById('catalogo'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const pickCategory = (c) => { setActiveCategory(c); setTimeout(goCatalog, 50); };
+  const waHref = catalog.whatsapp_number ? `https://wa.me/${String(catalog.whatsapp_number).replace(/\D/g, '')}?text=${encodeURIComponent('Olá! Estou no catálogo da ' + (catalog.store_name || 'movia.') + (activeTab ? ' (' + activeTab.name + ')' : '') + ' e gostaria de ajuda. 💛')}` : null;
+  const waTrack = (source) => () => track('whatsapp_click', { tab: activeTab ? activeTab.id : null, meta: { source } });
+  const openCartFromSheet = () => { setCartCollapsed(false); setSheetId(null); try { if (window.history.state && window.history.state.sheet) window.history.back(); } catch (e) { /* ignora */ } };
+
   return (
-    <div className="min-h-screen f-body pb-40" style={{ ...theme.vars, backgroundColor: 'var(--bg)', color: 'var(--fg)' }}>
+    <div className="min-h-screen f-body" style={{ ...theme.vars, backgroundColor: 'var(--bg)', color: 'var(--fg)', paddingBottom: cart.length > 0 && !cartCollapsed ? 340 : 0 }}>
       <Fonts />
 
       {showWelcome && <WelcomeBanner storeName={catalog.store_name} onClose={closeWelcome} />}
 
-      <div className="max-w-6xl mx-auto px-6 pt-10 pb-8">
-        <img src={theme.dark ? LOGO_DATA_URI_WHITE : LOGO_DATA_URI} alt={catalog.store_name || 'movia.'} className="h-9 sm:h-10 w-auto mb-9" />
-
-        <div className="flex items-center gap-2 mb-4">
-          <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: 'var(--line)', display: 'inline-block' }}></span>
-          <span className="eyebrow">{activeTab ? activeTab.name : 'catálogo digital'}</span>
+      <header style={{ position: 'sticky', top: 0, zIndex: 30, backgroundColor: 'var(--bgA)', backdropFilter: 'blur(8px)', borderBottom: '1px solid var(--line)' }}>
+        <div className="max-w-6xl mx-auto flex items-center justify-between px-2 sm:px-6" style={{ height: 56 }}>
+          <a href="./" onClick={e => { e.preventDefault(); selectTab(null); setActiveCategory(null); setSearch(''); setSearchOpen(false); }} aria-label="Início" className="px-3 flex items-center">
+            <img src={theme.dark ? LOGO_DATA_URI_WHITE : LOGO_DATA_URI} alt={catalog.store_name || 'movia.'} style={{ height: 26, width: 'auto' }} />
+          </a>
+          <nav className="hidden md:flex gap-7 f-body text-[14px]" aria-label="Categorias">
+            {categories.slice(0, 6).map(c => <button key={c} onClick={() => pickCategory(c)} className="t-hover" style={{ background: 'none', border: 0, color: activeCategory === c ? 'var(--fg)' : 'var(--muted)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14 }}>{c}</button>)}
+          </nav>
+          <div className="flex">
+            {waHref && <a className="icon-btn md:hidden" href={waHref} target="_blank" rel="noopener noreferrer" aria-label="Falar com a loja no WhatsApp" onClick={waTrack('header')}><IconWa /></a>}
+            <button className="icon-btn" aria-label="Buscar peça" onClick={() => setSearchOpen(s => !s)}><IconSearch /></button>
+            <button className="icon-btn" aria-label={'Sacola, ' + itemCount + ' itens'} onClick={() => setCartCollapsed(c => cart.length > 0 ? !c : c)}><IconBag />{itemCount > 0 && <span style={{ position: 'absolute', top: 6, right: 4, background: 'var(--fg)', color: 'var(--bg)', fontSize: 10, minWidth: 16, height: 16, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{itemCount}</span>}</button>
+          </div>
         </div>
-        <h1 className="f-display font-extrabold leading-[1.15]" style={{ fontSize: 'clamp(28px, 5vw, 42px)', color: 'var(--fg)' }}>
-          Peças pensadas para o seu<br /><span style={{ color: 'var(--muted)' }}>movimento.</span>
-        </h1>
-        {activeTab && activeTab.kind === 'promo' ? (
-          <>
-            <div className="promo-hero">
-              <p className="f-display font-extrabold leading-tight" style={{ fontSize: 'clamp(19px, 4.6vw, 26px)', color: 'var(--fg)' }}>
-                {activeTab.subtitle || 'Ofertas por tempo limitado — garanta já as suas peças!'}
-              </p>
-            </div>
-            {activeTab.end && <div className="promo-valid">⏰ Ofertas válidas até {fmtTabDate(activeTab.end)}</div>}
-          </>
-        ) : (
-          <p className="f-body text-[14px] t-muted mt-4 max-w-md leading-relaxed">
-            {activeTab ? (activeTab.subtitle || 'Uma seleção especial de peças para você.') : 'Navegue pela coleção completa da loja — fotos, tamanhos e cores de cada peça, tudo em um só lugar.'}
-          </p>
+        {(searchOpen || search) && (
+          <div className="max-w-6xl mx-auto px-5 sm:px-6 pb-3">
+            <input autoFocus className="search-input w-full" style={{ borderRadius: 2, height: 44 }} placeholder="Buscar peça..." value={search} onChange={e => { setSearch(e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') goCatalog(); }} />
+          </div>
         )}
+      </header>
 
-        <div
-          className="relative w-full flex items-center justify-center overflow-hidden mt-8"
-          style={{ height: '52px', backgroundColor: 'var(--band)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}
-        >
-          <img
-            src={theme.dark ? LOGO_DATA_URI_WHITE : LOGO_DATA_URI} alt="movia."
-            className="brand-fade absolute"
-            style={{ height: '20px', width: 'auto' }}
-          />
-          <span
-            className="slogan-fade absolute f-display font-extrabold text-center px-6"
-            style={{ fontSize: 'clamp(15px, 3vw, 20px)', color: 'var(--fg)' }}
-          >{(activeTab && activeTab.slogan) || 'Seu movimento, sua evolução!'}</span>
-        </div>
-
-        {liveTabs.length > 0 && (
-          <div className="tabs-row flex gap-2 overflow-x-auto -mx-6 px-6 mt-7" role="tablist" aria-label="Abas do catálogo">
+      {liveTabs.length > 0 && (
+        <div className="max-w-6xl mx-auto px-6 pt-4">
+          <div className="tabs-row flex gap-2 overflow-x-auto -mx-6 px-6 pb-1" role="tablist" aria-label="Abas do catálogo">
             <button role="tab" aria-selected={!activeTab} onClick={() => selectTab(null)} className={`tab-btn ${!activeTab ? 'selected' : ''}`}>Todas as peças</button>
             {liveTabs.map(t => (
               <button key={t.id} role="tab" aria-selected={activeTab && activeTab.id === t.id} onClick={() => selectTab(t.id)} className={`tab-btn ${t.kind === 'promo' ? 'promo' : ''} ${activeTab && activeTab.id === t.id ? 'selected' : ''}`}>
@@ -937,44 +1032,123 @@ function App() {
               </button>
             ))}
           </div>
-        )}
+        </div>
+      )}
 
-        <div className="flex flex-wrap items-center gap-2.5 mt-5">
-          <input
-            className="search-input flex-1 min-w-[180px]"
-            placeholder="Buscar peça..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-          <button onClick={() => setActiveCategory(null)} className={`pill ${!activeCategory ? 'selected' : ''}`}>{liveTabs.length > 0 ? 'Todas categorias' : 'Todas'}</button>
-          {categories.map(c => (
-            <button key={c} onClick={() => setActiveCategory(c)} className={`pill ${activeCategory === c ? 'selected' : ''}`}>{c}</button>
-          ))}
+      {!activeTab && (
+        heroImages.length > 0 ? (
+          <div className="mt-4"><HeroSlider images={heroImages} effect={site.heroEffect || 'fade'} kicker={site.heroKicker || ''} title={site.heroTitle || 'Feita para\no seu movimento.'} ctaLabel={site.heroCta || 'Ver catálogo'} onCta={goCatalog} /></div>
+        ) : (
+          <div className="max-w-6xl mx-auto px-6 pt-10 pb-6">
+            {site.heroKicker && <div className="eyebrow mb-3">{site.heroKicker}</div>}
+            <h1 className="f-display" style={{ margin: 0, fontWeight: 300, letterSpacing: '-0.02em', lineHeight: 1.04, fontSize: 'clamp(34px, 7vw, 64px)', whiteSpace: 'pre-line' }}>{site.heroTitle || 'Feita para\no seu movimento.'}</h1>
+          </div>
+        )
+      )}
+
+      {activeTab && (
+        <div className="max-w-6xl mx-auto px-6 pt-8 pb-2">
+          <div className="flex items-center gap-2 mb-3">
+            <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: 'var(--line)', display: 'inline-block' }}></span>
+            <span className="eyebrow">{activeTab.name}</span>
+          </div>
+          {activeTab.kind === 'promo' ? (
+            <>
+              <div className="promo-hero">
+                <p className="f-display font-extrabold leading-tight" style={{ fontSize: 'clamp(19px, 4.6vw, 28px)', color: 'var(--fg)', margin: 0 }}>
+                  {activeTab.subtitle || 'Ofertas por tempo limitado — garanta já as suas peças!'}
+                </p>
+              </div>
+              {activeTab.end && <div className="promo-valid">⏰ Ofertas válidas até {fmtTabDate(activeTab.end)}</div>}
+            </>
+          ) : (
+            <p className="f-display" style={{ margin: 0, fontWeight: 300, fontSize: 'clamp(24px, 5vw, 38px)', lineHeight: 1.15 }}>{activeTab.subtitle || 'Uma seleção especial de peças para você.'}</p>
+          )}
+        </div>
+      )}
+
+      <div className="max-w-6xl mx-auto px-6 mt-8">
+        <div
+          className="relative w-full flex items-center justify-center overflow-hidden"
+          style={{ height: '52px', backgroundColor: 'var(--band)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}
+        >
+          <img src={theme.dark ? LOGO_DATA_URI_WHITE : LOGO_DATA_URI} alt="movia." className="brand-fade absolute" style={{ height: '20px', width: 'auto' }} />
+          <span className="slogan-fade absolute f-display text-center px-6" style={{ fontSize: 'clamp(15px, 3vw, 20px)', fontWeight: 500, color: 'var(--fg)' }}>{(activeTab && activeTab.slogan) || 'Seu movimento, sua evolução!'}</span>
         </div>
       </div>
 
-      <div className="border-t t-line" />
+      {isMain && (
+        <div className="max-w-6xl mx-auto px-6 py-12 text-center">
+          <p className="f-display" style={{ margin: '0 auto', maxWidth: 640, fontSize: 'clamp(19px, 3.6vw, 26px)', lineHeight: 1.4, fontWeight: 300 }}>{site.tagline || 'Peças que acompanham o treino e continuam bonitas fora dele.'}</p>
+        </div>
+      )}
 
-      <main className="max-w-6xl mx-auto px-6 py-10">
+      {isMain && catTiles.length > 1 && (
+        <section className="max-w-6xl mx-auto px-6 pb-12" aria-label="Categorias">
+          <div className="eyebrow mb-4">Compre por categoria</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {catTiles.map(c => (
+              <button key={c.name} className="tile-cat" onClick={() => pickCategory(c.name)}>
+                <div className="t-card overflow-hidden" style={{ aspectRatio: '4 / 5' }}>{c.photo && <img src={c.photo} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />}</div>
+                <div className="f-body text-[16px] mt-2">{c.name}</div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {isMain && newOnes.length > 0 && (
+        <section className="max-w-6xl mx-auto pb-12" aria-label="Novidades">
+          <div className="px-6 mb-4 f-display" style={{ fontSize: 24, fontWeight: 400 }}>Novidades</div>
+          <div className="row-scroll px-6">{newOnes.map(p => <ProductCard key={p.id} product={p} promo={promoMap[p.id] || null} onOpen={openSheet} />)}</div>
+        </section>
+      )}
+
+      {isMain && featuredOnes.length > 0 && (
+        <section className="pb-12 pt-10" style={{ backgroundColor: 'var(--band)' }} aria-label="Em destaque">
+          <div className="max-w-6xl mx-auto">
+            <div className="px-6 mb-4 f-display" style={{ fontSize: 24, fontWeight: 400 }}>Em destaque</div>
+            <div className="row-scroll px-6">{featuredOnes.map(p => <ProductCard key={p.id} product={p} promo={promoMap[p.id] || null} onOpen={openSheet} />)}</div>
+          </div>
+        </section>
+      )}
+
+      <section id="catalogo" className="max-w-6xl mx-auto px-6 pt-12 pb-14" style={{ scrollMarginTop: 64 }}>
+        <div className="f-display mb-4" style={{ fontSize: 24, fontWeight: 400 }}>{activeTab ? activeTab.name : 'Catálogo completo'}</div>
+        <div className="tabs-row flex gap-2 overflow-x-auto -mx-6 px-6 mb-6">
+          <button onClick={() => setActiveCategory(null)} className={`pill ${!activeCategory ? 'selected' : ''}`} style={{ minHeight: 40 }}>Todas</button>
+          {categories.map(c => (
+            <button key={c} onClick={() => setActiveCategory(c)} className={`pill ${activeCategory === c ? 'selected' : ''}`} style={{ minHeight: 40 }}>{c}</button>
+          ))}
+        </div>
+        {search.trim() && <div className="f-body text-[13px] t-muted mb-4">Resultados para “{search.trim()}” · <button className="underline" onClick={() => setSearch('')} style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer' }}>limpar busca</button></div>}
         {filteredProducts.length === 0 ? (
           <div className="text-center t-muted text-sm py-16">Nenhuma peça encontrada.</div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-16">
-            {filteredProducts.map((p) => (
-              <LookCard
-                key={p.id} product={p} promo={promoMap[p.id] || null} onView={trackProductView} onAddToCart={addToCart} onOpenLightbox={openLightbox}
-                activeSourceKey={lightbox ? lightbox.sourceKey : null}
-              />
-            ))}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 sm:gap-x-6 gap-y-10">
+            {filteredProducts.map((p) => <ProductCard key={p.id} product={p} promo={promoMap[p.id] || null} onOpen={openSheet} />)}
           </div>
         )}
-      </main>
+      </section>
 
-      <div className="max-w-6xl mx-auto px-6 pb-6 text-center f-body text-[11px] t-muted" style={{ opacity: 0.8 }}>
-        Este catálogo usa um identificador anônimo para medir visitas e melhorar a sua experiência. Nenhum dado pessoal é coletado.
-      </div>
+      {site.about && (
+        <section style={{ backgroundColor: '#efe9e1', color: '#111' }} aria-label="A marca">
+          <div className="max-w-6xl mx-auto px-6 py-16 sm:py-20">
+            <div className="eyebrow mb-4" style={{ color: '#4d4740' }}>{catalog.store_name || 'movia.'}</div>
+            <p className="f-display" style={{ margin: 0, maxWidth: 720, fontSize: 'clamp(22px, 4vw, 34px)', lineHeight: 1.3, fontWeight: 300, whiteSpace: 'pre-line' }}>{site.about}</p>
+          </div>
+        </section>
+      )}
 
-      {catalog.whatsapp_number && !(cart.length > 0 && !cartCollapsed) && (
+      <SiteFooter catalog={catalog} site={site} onWa={waTrack('footer')} />
+
+      {sheetProduct && (
+        <ProductSheet key={sheetProduct.id} product={sheetProduct} promo={promoMap[sheetProduct.id] || null} onClose={closeSheet}
+          onAddToCart={addToCart} onOpenLightbox={openLightbox} onOpenCart={openCartFromSheet} itemCount={itemCount}
+          waHref={waHref} onWaClick={waTrack('product')} activeSourceKey={lightbox ? lightbox.sourceKey : null} />
+      )}
+
+      {catalog.whatsapp_number && !sheetProduct && !(cart.length > 0 && !cartCollapsed) && (
         <a
           className="wa-float" target="_blank" rel="noopener noreferrer" aria-label="Falar com a loja no WhatsApp"
           href={`https://wa.me/${String(catalog.whatsapp_number).replace(/\D/g, '')}?text=${encodeURIComponent('Olá! Estou no catálogo da ' + (catalog.store_name || 'movia.') + (activeTab ? ' (' + activeTab.name + ')' : '') + ' e gostaria de ajuda. 💛')}`}
@@ -992,7 +1166,7 @@ function App() {
         onNav={navLightbox}
       />
 
-      {cart.length > 0 && cartCollapsed && (
+      {cart.length > 0 && cartCollapsed && !sheetProduct && (
         <button
           onClick={() => setCartCollapsed(false)}
           className="fixed bottom-5 right-5 z-20 flex items-center gap-2 shadow-lg"
