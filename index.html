@@ -38,6 +38,8 @@
   .swipe-hand { animation: swipeHand 1.8s ease-in-out infinite; }
   .tagline { max-width: 340px; text-wrap: balance; }
   @media (min-width: 768px) { .tagline { max-width: none; white-space: nowrap; } }
+  @media (min-width: 768px) { .hdr-row { padding-left: clamp(32px, 5vw, 64px); padding-right: clamp(24px, 4.4vw, 58px); } }
+  @media (min-width: 768px) { .tabs-wrap { max-width: none; margin: 0; padding-left: clamp(32px, 5vw, 64px); padding-right: clamp(32px, 5vw, 64px); } .tabs-wrap .tabs-row { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; } }
   .hero-wrap { display: block; }
   .hero-panel { display: none; }
   .hero-box { position: relative; overflow: hidden; width: 100%; aspect-ratio: 4 / 5; background: #e9e1d6; }
@@ -1158,8 +1160,8 @@ function App() {
       {showWelcome && <WelcomeBanner storeName={catalog.store_name} onClose={closeWelcome} />}
 
       <header style={{ position: 'sticky', top: 0, zIndex: 30, backgroundColor: 'var(--bgA)', backdropFilter: 'blur(8px)', borderBottom: '1px solid var(--line)' }}>
-        <div className="max-w-6xl mx-auto flex items-center justify-between px-2 sm:px-6" style={{ height: 56 }}>
-          <a href="./" onClick={e => { e.preventDefault(); selectTab(null); setActiveCategory(null); setSearch(''); setSearchOpen(false); }} aria-label="Início" className="px-3 flex items-center">
+        <div className="hdr-row w-full flex items-center justify-between px-2 sm:px-6" style={{ height: 56 }}>
+          <a href="./" onClick={e => { e.preventDefault(); selectTab(null); setActiveCategory(null); setSearch(''); setSearchOpen(false); }} aria-label="Início" className="px-3 md:pl-0 flex items-center">
             <img src={theme.dark ? LOGO_DATA_URI_WHITE : LOGO_DATA_URI} alt={catalog.store_name || 'movia.'} style={{ height: 26, width: 'auto' }} />
           </a>
           <nav className="hidden md:flex gap-7 f-body text-[14px] flex-1 justify-start ml-10" aria-label="Categorias">
@@ -1181,7 +1183,7 @@ function App() {
       </header>
 
       {liveTabs.length > 0 && (
-        <div className="max-w-6xl mx-auto px-6 pt-4">
+        <div className="max-w-6xl mx-auto px-6 pt-4 tabs-wrap">
           <div className="tabs-row flex gap-2 overflow-x-auto -mx-6 px-6 pb-1" role="tablist" aria-label="Abas do catálogo">
             <button role="tab" aria-selected={!activeTab} onClick={() => selectTab(null)} className={`tab-btn ${!activeTab ? 'selected' : ''}`}>Todas as peças</button>
             {liveTabs.map(t => (
