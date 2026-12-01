@@ -819,8 +819,9 @@ function App() {
           p_birth_date: birthValid ? birthDate : null,
           p_birth_consent: birthValid,
           p_lines: cart.map(i => {
-            const tb = i.promoTab && Array.isArray(catalog.tabs) ? catalog.tabs.find(x => x.id === i.promoTab) : null;
-            return { productId: i.productId, name: i.name, color: i.color, size: i.size, qty: i.qty, price: i.price, basePrice: i.oldPrice || i.price, promoTabId: i.promoTab || null, promoName: tb ? tb.name : null };
+            const pm = promoMap[i.productId]; const bp = byId[i.productId] ? Number(byId[i.productId].price) : (i.oldPrice || i.price);
+            const price = pm ? Math.min(pm.price, i.price) : i.price;
+            return { productId: i.productId, name: i.name, color: i.color, size: i.size, qty: i.qty, price, basePrice: pm ? bp : (i.oldPrice || i.price), promoTabId: pm ? pm.tabId : (i.promoTab || null), promoName: pm ? pm.tab : null };
           }),
           p_payment: payment,
           p_coupon: appliedCoupon ? appliedCoupon.code : null,
