@@ -522,6 +522,41 @@ function LookCard({ product, promo, onAddToCart, onOpenLightbox, onView, activeS
 
 function App() {
   const [catalog, setCatalog] = useState(undefined);
+  // medição de tráfego: soma o peso das fotos que esta visita realmente baixou (tamanhos vêm da vitrine publicada)
+  useEffect(() => {
+    if (!catalog || !Array.isArray(catalog.products)) return;
+    if (trackOff() || isBot() || !window.PerformanceObserver) return;
+    const keyOf = (u) => { try { return decodeURIComponent(String(u).split('/product-photos/')[1] || '').split('?')[0]; } catch (e) { return ''; } };
+    const sizes = {};
+    catalog.products.forEach(p => (p.photos || []).forEach((u, i) => {
+      const k = keyOf(u); const b = (p.photoBytes || [])[i]; if (k && b) sizes[k] = b;
+      const kt = keyOf(thumbOf(u)); const bt = (p.thumbBytes || [])[i]; if (kt && bt) sizes[kt] = bt;
+    }));
+    let seen = {}; try { seen = JSON.parse(localStorage.getItem('movia_img_seen') || '{}'); } catch (e) { seen = {}; }
+    const pending = new Set(); let sentApi = false;
+    let apiBytes = 0; try { apiBytes = new Blob([JSON.stringify(catalog)]).size; } catch (e) { apiBytes = 0; }
+    const take = (e) => { if (e && e.name && e.name.indexOf('/product-photos/') >= 0) { const k = keyOf(e.name); if (k) pending.add(k); } };
+    let po = null;
+    try { po = new PerformanceObserver(list => list.getEntries().forEach(take)); po.observe({ type: 'resource', buffered: true }); } catch (e) { return; }
+    const flush = () => {
+      if (po) { try { po.takeRecords().forEach(take); } catch (e) { /* ignora */ } }
+      const nowT = Date.now(); let img = 0, n = 0, unk = 0;
+      pending.forEach(k => {
+        const ttl = /_[ot]\.jpg$/.test(k) ? 365 * 864e5 : 3600e3;   // foto leve fica 1 ano no aparelho; antiga só 1 hora
+        const t0 = seen[k]; if (t0 && nowT - t0 < ttl) return;     // já estava no aparelho: não gasta tráfego
+        seen[k] = nowT; if (sizes[k]) { img += sizes[k]; n++; } else unk++;
+      });
+      pending.clear();
+      let api = 0; if (!sentApi && apiBytes) { api = apiBytes; sentApi = true; }
+      if (!img && !api && !unk) return;
+      try { const ks = Object.keys(seen); if (ks.length > 500) ks.sort((a, b) => seen[a] - seen[b]).slice(0, ks.length - 400).forEach(k => delete seen[k]); localStorage.setItem('movia_img_seen', JSON.stringify(seen)); } catch (e) { /* ignora */ }
+      rpcKeep('track_traffic', { p_vid: VID, p_img: img, p_api: api, p_imgs: n, p_unknown: unk });
+    };
+    const iv = setInterval(flush, 15000);
+    const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+    document.addEventListener('visibilitychange', onHide); window.addEventListener('pagehide', flush);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', flush); if (po) po.disconnect(); };
+  }, [catalog]);
   const [cart, setCart] = useState([]);
   const [payment, setPayment] = useState('pix');
   const [clientName, setClientName] = useState('');
