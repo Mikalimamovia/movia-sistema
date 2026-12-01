@@ -447,6 +447,7 @@ function Lightbox({ photos, index, onClose, onNav }) {
 }
 
 const IconBag = (p) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg>;
+const IconInsta = () => <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none"/></svg>;
 const IconSearch = (p) => <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>;
 const IconBack = (p) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>;
 const IconWa = (p) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 20l1.3-4.2A8 8 0 1 1 8.4 18.8z"/></svg>;
@@ -1167,6 +1168,7 @@ function App() {
           <div className="flex">
             {musicUrl && <button className="icon-btn" onClick={toggleMusic} aria-label={musicOn ? 'Desligar a música' : 'Ligar a música'} aria-pressed={musicOn} title={musicOn ? 'Desligar a música' : 'Ligar a música'}><IconSound on={musicOn} /></button>}
             {waHref && <a className="icon-btn md:hidden" href={waHref} target="_blank" rel="noopener noreferrer" aria-label="Falar com a loja no WhatsApp" onClick={waTrack('header')}><IconWa /></a>}
+            <a className="icon-btn" href="https://www.instagram.com/_usemovia" target="_blank" rel="noopener noreferrer" aria-label="Seguir a movia. no Instagram" title="Instagram"><IconInsta /></a>
             <button className="icon-btn" aria-label="Buscar peça" onClick={() => setSearchOpen(s => !s)}><IconSearch /></button>
             <button className="icon-btn" aria-label={'Sacola, ' + itemCount + ' itens'} onClick={() => setCartCollapsed(c => cart.length > 0 ? !c : c)}><IconBag />{itemCount > 0 && <span style={{ position: 'absolute', top: 6, right: 4, background: 'var(--fg)', color: 'var(--bg)', fontSize: 10, minWidth: 16, height: 16, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{itemCount}</span>}</button>
           </div>
