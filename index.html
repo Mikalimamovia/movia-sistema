@@ -456,6 +456,9 @@ const DEFAULT_SLIDES = [
   { type: 'video', url: 'media/capa-video-1.mp4', poster: 'media/capa-video-1-foto.jpg' },
   { type: 'video', url: 'media/capa-video-2.mp4', poster: 'media/capa-video-2-foto.jpg' },
 ];
+const DEFAULT_MUSIC = 'media/musica-capa.mp3';
+const MUSIC_OFF_KEY = 'movia_music_off';
+const IconSound = ({ on }) => <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>{on ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/> : <path d="M16 9.5l5 5M21 9.5l-5 5"/>}</svg>;
 const VIDEO_MAX_MS = 12000; // vídeo mais longo que isso passa para o próximo slide aos 12 s
 function HeroSlider({ slides, effect, kicker, title, onCta, ctaLabel }) {
   const n = slides.length;
@@ -752,6 +755,34 @@ function App() {
   const [lightbox, setLightbox] = useState(null);
   const [cartCollapsed, setCartCollapsed] = useState(false);
   const [sheetId, setSheetId] = useState(null);
+  // ---- música: começa no primeiro toque da cliente; o ícone no cabeçalho liga/desliga ----
+  const [musicOn, setMusicOn] = useState(false);
+  const audioRef = useRef(null);
+  const musicUrl = catalog && catalog.site && typeof catalog.site.music === 'string' ? catalog.site.music : (catalog ? DEFAULT_MUSIC : '');
+  useEffect(() => {
+    if (!musicUrl) return;
+    let a = null; let started = false;
+    const userMuted = () => { try { return localStorage.getItem(MUSIC_OFF_KEY) === '1'; } catch (e) { return false; } };
+    const lowData = () => { try { const c = navigator.connection; return !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))); } catch (e) { return false; } };
+    const make = () => { if (!a) { a = new Audio(); a.loop = true; a.volume = 0.5; a.preload = 'none'; a.src = musicUrl; a.addEventListener('error', () => { setMusicOn(false); }); audioRef.current = a; } return a; };
+    make();
+    const first = () => {
+      if (started) return; started = true;
+      ['pointerdown', 'touchend', 'keydown'].forEach(ev => window.removeEventListener(ev, first, true));
+      if (userMuted() || lowData()) return;
+      const p = a.play(); if (p && p.then) p.then(() => setMusicOn(true)).catch(() => setMusicOn(false)); else setMusicOn(true);
+    };
+    ['pointerdown', 'touchend', 'keydown'].forEach(ev => window.addEventListener(ev, first, true));
+    const vis = () => { if (!a) return; if (document.visibilityState === 'hidden') a.pause(); else if (audioRef.current && audioRef.current._want) a.play().catch(() => {}); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { ['pointerdown', 'touchend', 'keydown'].forEach(ev => window.removeEventListener(ev, first, true)); document.removeEventListener('visibilitychange', vis); try { a.pause(); } catch (e) { /* ignora */ } audioRef.current = null; };
+  }, [musicUrl]);
+  useEffect(() => { if (audioRef.current) audioRef.current._want = musicOn; }, [musicOn]);
+  const toggleMusic = () => {
+    const a = audioRef.current; if (!a) return;
+    if (musicOn) { a.pause(); setMusicOn(false); try { localStorage.setItem(MUSIC_OFF_KEY, '1'); } catch (e) { /* ignora */ } }
+    else { const p = a.play(); if (p && p.then) p.then(() => setMusicOn(true)).catch(() => setMusicOn(false)); else setMusicOn(true); try { localStorage.removeItem(MUSIC_OFF_KEY); } catch (e) { /* ignora */ } }
+  };
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     const onPop = () => setSheetId(null);
@@ -1113,6 +1144,7 @@ function App() {
             {categories.slice(0, 6).map(c => <button key={c} onClick={() => pickCategory(c)} className="t-hover" style={{ background: 'none', border: 0, color: activeCategory === c ? 'var(--fg)' : 'var(--muted)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14 }}>{c}</button>)}
           </nav>
           <div className="flex">
+            {musicUrl && <button className="icon-btn" onClick={toggleMusic} aria-label={musicOn ? 'Desligar a música' : 'Ligar a música'} aria-pressed={musicOn} title={musicOn ? 'Desligar a música' : 'Ligar a música'}><IconSound on={musicOn} /></button>}
             {waHref && <a className="icon-btn md:hidden" href={waHref} target="_blank" rel="noopener noreferrer" aria-label="Falar com a loja no WhatsApp" onClick={waTrack('header')}><IconWa /></a>}
             <button className="icon-btn" aria-label="Buscar peça" onClick={() => setSearchOpen(s => !s)}><IconSearch /></button>
             <button className="icon-btn" aria-label={'Sacola, ' + itemCount + ' itens'} onClick={() => setCartCollapsed(c => cart.length > 0 ? !c : c)}><IconBag />{itemCount > 0 && <span style={{ position: 'absolute', top: 6, right: 4, background: 'var(--fg)', color: 'var(--bg)', fontSize: 10, minWidth: 16, height: 16, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{itemCount}</span>}</button>
