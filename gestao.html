@@ -331,6 +331,52 @@ function recWhen(r, today) {
   const f = -n;
   return 'vence ' + formatDM(r.dueDate) + (f === 1 ? ' (amanhã)' : ' (em ' + f + ' dias)');
 }
+
+// ---------- fotos leves: converte para JPG pequeno antes de enviar (economiza tráfego do Supabase) ----------
+const isOptPhoto = (u) => /_o\.jpg(\?|$)/.test(u || '');
+const thumbOf = (u) => (isOptPhoto(u) ? u.replace(/_o\.jpg/, '_t.jpg') : u);
+function loadScriptOnce(src) {
+  return new Promise((res, rej) => {
+    if (document.querySelector('script[data-src="' + src + '"]')) { setTimeout(res, 50); return; }
+    const sc = document.createElement('script'); sc.src = src; sc.async = true; sc.setAttribute('data-src', src);
+    sc.onload = () => res(); sc.onerror = () => rej(new Error('biblioteca HEIC indisponível'));
+    document.head.appendChild(sc);
+  });
+}
+async function decodeImage(blob) {
+  try { if (window.createImageBitmap) return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch (e) { /* tenta o próximo */ }
+  try {
+    const url = URL.createObjectURL(blob);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('imagem ilegível')); i.src = url; });
+    return img;
+  } catch (e) { /* tenta HEIC */ }
+  await loadScriptOnce('https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js');
+  const out = await window.heic2any({ blob, toType: 'image/jpeg', quality: 0.9 });
+  const jb = Array.isArray(out) ? out[0] : out;
+  return await createImageBitmap(jb);
+}
+function renderJpeg(src, maxSide, quality) {
+  const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
+  const k = Math.min(1, maxSide / Math.max(w0, h0));
+  const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, w, h); cx.drawImage(src, 0, 0, w, h);
+  return new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('falha ao converter')), 'image/jpeg', quality));
+}
+async function optimizePhotoBlobs(blob) {
+  const src = await decodeImage(blob);
+  const main = await renderJpeg(src, 1200, 0.82);
+  const thumb = await renderJpeg(src, 640, 0.78);
+  return { main, thumb };
+}
+async function uploadOptimizedPhoto(sb, blob) {
+  const { main, thumb } = await optimizePhotoBlobs(blob);
+  const base = uid('photo');
+  const opt = { upsert: true, contentType: 'image/jpeg', cacheControl: '31536000' };
+  const a = await sb.storage.from('product-photos').upload(base + '_o.jpg', main, opt); if (a.error) throw a.error;
+  const b = await sb.storage.from('product-photos').upload(base + '_t.jpg', thumb, opt); if (b.error) throw b.error;
+  return sb.storage.from('product-photos').getPublicUrl(base + '_o.jpg').data.publicUrl;
+}
 const PAY_LABELS = { pix: 'Pix', debito: 'Débito', credito: 'Crédito', crediario: 'Crediário' };
 function buildInstallments(o) {
   const n = Math.max(1, Math.min(24, Number(o.n) || 1));
@@ -921,6 +967,7 @@ function App({ sb, session, onSignOut }) {
     if (i < 0 || j < 0 || j >= a.length) return d;
     [a[i], a[j]] = [a[j], a[i]]; return { ...d, catalogTabs: a };
   });
+  const replacePhotos = (map) => setData(d => ({ ...d, products: d.products.map(p => ({ ...p, photos: (p.photos || []).map(u => map[u] || u) })) }));
   const setCatalogOrder = (ids) => setData(d => ({ ...d, catalogOrder: ids }));
   const updateCatalogSettings = (patch) => setData(d => ({ ...d, catalogSettings: { ...d.catalogSettings, ...patch } }));
   const publishCatalog = async () => {
@@ -1088,6 +1135,7 @@ function App({ sb, session, onSignOut }) {
           <CatalogTab
             products={data.products}
             settings={data.catalogSettings}
+            sb={sb} onReplacePhotos={replacePhotos}
             order={data.catalogOrder || []} onOrder={setCatalogOrder}
             tabs={data.catalogTabs} onAddTab={addTab} onUpdateTab={updateTab} onDeleteTab={deleteTab} onMoveTab={moveTab}
             onSaveSettings={updateCatalogSettings}
@@ -2259,12 +2307,18 @@ function PhotoUploader({ sb, value, onChange, commitOnBlur = false }) {
     setError('');
     setUploading(true);
     try {
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-      const path = `${uid('photo')}.${ext}`;
-      const { error: upErr } = await sb.storage.from('product-photos').upload(path, file, { upsert: true, contentType: file.type });
-      if (upErr) throw upErr;
-      const { data } = sb.storage.from('product-photos').getPublicUrl(path);
-      onChange(data.publicUrl);
+      let url;
+      try { url = await uploadOptimizedPhoto(sb, file); }
+      catch (convErr) {
+        // não conseguiu converter (ex.: HEIC sem a biblioteca): envia o original mesmo assim
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+        const path = `${uid('photo')}.${ext}`;
+        const { error: upErr } = await sb.storage.from('product-photos').upload(path, file, { upsert: true, contentType: file.type, cacheControl: '31536000' });
+        if (upErr) throw upErr;
+        url = sb.storage.from('product-photos').getPublicUrl(path).data.publicUrl;
+        setError('Aviso: não consegui reduzir esta foto; foi enviada no tamanho original.');
+      }
+      onChange(url);
     } catch (err) {
       setError('Erro ao enviar: ' + (err.message || 'tente novamente'));
     } finally {
@@ -2276,7 +2330,7 @@ function PhotoUploader({ sb, value, onChange, commitOnBlur = false }) {
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         {value ? (
-          <img src={value} alt="" className="w-10 h-10 object-cover rounded border border-neutral-700" />
+          <img src={thumbOf(value)} loading="lazy" decoding="async" alt="" className="w-10 h-10 object-cover rounded border border-neutral-700" />
         ) : (
           <div className="w-10 h-10 rounded border border-neutral-800 flex items-center justify-center text-neutral-700"><ImageIcon size={16} /></div>
         )}
@@ -2506,7 +2560,7 @@ function ProductsTab({ sb, products, onAdd, onUpdate, onDelete }) {
                 <td>
                   {p.photos && p.photos[0] ? (
                     <div className="relative w-9 h-9">
-                      <img src={p.photos[0]} alt="" className="w-9 h-9 object-cover rounded border border-neutral-700" />
+                      <img src={thumbOf(p.photos[0])} loading="lazy" decoding="async" alt="" className="w-9 h-9 object-cover rounded border border-neutral-700" />
                       {p.photos.length > 1 && <span className="absolute -bottom-1 -right-1 bg-white text-black text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center">{p.photos.length}</span>}
                     </div>
                   ) : (
@@ -2676,7 +2730,7 @@ function TabForm({ products, initial, onSave, onCancel }) {
               <div key={p.id} className="px-3 py-2 border-b border-neutral-900 last:border-b-0">
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input type="checkbox" className="w-5 h-5 accent-white shrink-0" checked={on} onChange={() => toggle(p.id)} />
-                  {p.photos && p.photos[0] ? <img src={p.photos[0]} alt="" className="w-10 h-10 object-cover shrink-0" /> : <div className="w-10 h-10 bg-neutral-900 shrink-0" />}
+                  {p.photos && p.photos[0] ? <img src={thumbOf(p.photos[0])} loading="lazy" decoding="async" alt="" className="w-10 h-10 object-cover shrink-0" /> : <div className="w-10 h-10 bg-neutral-900 shrink-0" />}
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm text-neutral-100 truncate">{p.name}</span>
                     <span className="block text-[11px] text-neutral-500">{formatBRL(p.retail || 0)}{p.category ? ' · ' + p.category : ''}</span>
@@ -2763,6 +2817,43 @@ function TabsManager({ products, tabs, catalogUrl, onAdd, onUpdate, onDelete, on
   );
 }
 
+function PhotoOptimizer({ sb, products, onReplace }) {
+  const [state, setState] = useState({ running: false, done: 0, total: 0, fail: [], finished: false });
+  const urls = [...new Set(products.flatMap(p => p.photos || []).filter(u => u && !isOptPhoto(u) && /\/product-photos\//.test(u)))];
+  const run = async () => {
+    const list = urls; const map = {}; const fail = [];
+    setState({ running: true, done: 0, total: list.length, fail: [], finished: false });
+    for (let i = 0; i < list.length; i++) {
+      const u = list[i];
+      try {
+        const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status);
+        const blob = await r.blob();
+        map[u] = await uploadOptimizedPhoto(sb, blob);
+      } catch (e) { fail.push(u.split('/').pop() + ' — ' + (e.message || 'erro')); }
+      setState(s => ({ ...s, done: i + 1, fail: [...fail] }));
+    }
+    if (Object.keys(map).length) onReplace(map);
+    setState(s => ({ ...s, running: false, finished: true }));
+  };
+  return (
+    <Section title="Fotos leves (economiza tráfego)">
+      <div className="bg-neutral-950 border border-neutral-800 p-4 mb-4">
+        <div className="text-[13px] text-neutral-300 mb-3">Fotos novas já são reduzidas automaticamente ao enviar. Aqui você converte as <b>fotos antigas</b> (pesadas, PNG ou HEIC) para uma versão leve. Os arquivos originais não são apagados. Depois de terminar, clique em <b>Publicar</b>.</div>
+        {urls.length === 0 && !state.running && <div className="text-[13px] text-green-400">{state.finished ? 'Pronto: fotos otimizadas. Falta publicar o catálogo.' : 'Todas as fotos já estão otimizadas.'}</div>}
+        {urls.length > 0 && !state.running && <button type="button" className="fw-btn" onClick={run}>Otimizar {urls.length} foto(s) antiga(s)</button>}
+        {state.running && (
+          <div>
+            <div className="text-[13px] text-neutral-200 mb-2">Otimizando {state.done} de {state.total}... mantenha esta tela aberta.</div>
+            <div className="h-2 bg-neutral-800"><div className="h-2 bg-white" style={{ width: Math.round((state.done / Math.max(1, state.total)) * 100) + '%' }} /></div>
+          </div>
+        )}
+        {state.fail.length > 0 && (
+          <div className="mt-3 text-[12px] text-red-400"><div className="mb-1">Não consegui converter {state.fail.length} foto(s):</div>{state.fail.slice(0, 8).map((f, i) => <div key={i} className="truncate">{f}</div>)}</div>
+        )}
+      </div>
+    </Section>
+  );
+}
 function CatalogOrderManager({ products, order, tabs, onChange }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -2788,7 +2879,7 @@ function CatalogOrderManager({ products, order, tabs, onChange }) {
                 <div key={id} ref={dnd.rowRef(id)} className={'flex items-center gap-2 border border-neutral-800 p-2' + dnd.rowClass(id, shown.indexOf(id))}>
                   {canDrag && <div className="shrink-0 text-neutral-300 px-1.5 py-2 select-none border border-neutral-700" title="Arraste para mudar a posição" {...dnd.handle(id)}><GripIcon /></div>}
                   <span className="fw-mono text-[11px] text-neutral-500 w-6 text-right shrink-0">{pos + 1}</span>
-                  {p.photos && p.photos[0] ? <img src={p.photos[0]} alt="" className="w-9 h-9 object-cover shrink-0" /> : <div className="w-9 h-9 bg-neutral-900 shrink-0" />}
+                  {p.photos && p.photos[0] ? <img src={thumbOf(p.photos[0])} loading="lazy" decoding="async" alt="" className="w-9 h-9 object-cover shrink-0" /> : <div className="w-9 h-9 bg-neutral-900 shrink-0" />}
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] text-neutral-100 truncate">{p.name}</div>
                     {tabsOf.length > 0 && <div className="text-[10px] text-neutral-400 truncate">na aba: {tabsOf.join(', ')} → vai para o fim</div>}
@@ -2808,7 +2899,7 @@ function CatalogOrderManager({ products, order, tabs, onChange }) {
     </Section>
   );
 }
-function CatalogTab({ products, settings, order, onOrder, tabs, onAddTab, onUpdateTab, onDeleteTab, onMoveTab, onSaveSettings, onPublish, publishState }) {
+function CatalogTab({ sb, onReplacePhotos, products, settings, order, onOrder, tabs, onAddTab, onUpdateTab, onDeleteTab, onMoveTab, onSaveSettings, onPublish, publishState }) {
   const [waNumber, setWaNumber] = useState((settings && settings.whatsappNumber) || '');
   const [storeName, setStoreName] = useState((settings && settings.storeName) || 'movia.');
   const [copied, setCopied] = useState(false);
@@ -2845,6 +2936,7 @@ function CatalogTab({ products, settings, order, onOrder, tabs, onAddTab, onUpda
 
       <TabsManager products={products} tabs={tabs || []} catalogUrl={catalogUrl} onAdd={onAddTab} onUpdate={onUpdateTab} onDelete={onDeleteTab} onMove={onMoveTab} onPublish={onPublish} publishState={publishState} />
 
+      <PhotoOptimizer sb={sb} products={products} onReplace={onReplacePhotos} />
       <CatalogOrderManager products={products} order={order || []} tabs={tabs || []} onChange={onOrder} />
 
       <Section title="Publicar catálogo">
