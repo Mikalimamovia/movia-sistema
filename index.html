@@ -456,6 +456,7 @@ const heroSrc = (u) => u;
 const heroSmall = (u) => (/_o\.jpg(\?|$)/.test(u || '') ? u.replace(/_o\.jpg/, '_m.jpg') : u);
 // capa padrão (arquivos dentro do código, pasta media/): vale enquanto ninguém trocar a capa no sistema
 const DEFAULT_SLIDES = [
+  { type: 'video', url: 'media/capa-video-0.mp4', poster: 'media/capa-video-0-foto.jpg' },
   { type: 'video', url: 'media/capa-video-1.mp4', poster: 'media/capa-video-1-foto.jpg' },
   { type: 'video', url: 'media/capa-video-2.mp4', poster: 'media/capa-video-2-foto.jpg' },
 ];
@@ -477,8 +478,9 @@ function HeroSlider({ slides: allSlides, effect, kicker, title, onCta, ctaLabel 
   const noVideo = reduced || saveData; // movimento reduzido ou economia de dados: só a foto de capa do vídeo
   const [wide, setWide] = useState(() => { try { return window.matchMedia('(min-width: 768px)').matches; } catch (e) { return false; } });
   useEffect(() => { try { const m = window.matchMedia('(min-width: 768px)'); const h = () => setWide(m.matches); m.addEventListener('change', h); return () => m.removeEventListener('change', h); } catch (e) { /* ignora */ } }, []);
-  const multi = wide && n >= 2; // computador: os vídeos/fotos lado a lado, tocando juntos
+  const multi = false;
   const vref = useRef({});
+  const bref = useRef({});
   const go = (to) => { setIdx(cur => { setPrev(cur); return to; }); setMaxSeen(m => Math.max(m, to)); };
   const next = () => setIdx(cur => { const nx = (cur + 1) % n; setPrev(cur); setMaxSeen(m => Math.max(m, nx)); return nx; });
   // quanto tempo cada slide fica: foto 6 s; vídeo até acabar (no máximo 12 s)
@@ -493,6 +495,11 @@ function HeroSlider({ slides: allSlides, effect, kicker, title, onCta, ctaLabel 
     Object.keys(vref.current).forEach(k => {
       const v = vref.current[k]; if (!v) return;
       if ((multi || Number(k) === idx) && !noVideo) { try { if (!multi) v.currentTime = 0; const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignora */ } }
+      else { try { v.pause(); } catch (e) { /* ignora */ } }
+    });
+    Object.keys(bref.current).forEach(k => {
+      const v = bref.current[k]; if (!v) return;
+      if (Number(k) === idx && !noVideo) { try { v.currentTime = 0; const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignora */ } }
       else { try { v.pause(); } catch (e) { /* ignora */ } }
     });
   }, [idx, maxSeen, noVideo, multi, n]);
@@ -526,7 +533,9 @@ function HeroSlider({ slides: allSlides, effect, kicker, title, onCta, ctaLabel 
           <div key={s.url} className="hero-slide" style={slideStyle(i)} aria-hidden={i !== idx}>
             {s.type === 'video' ? (
               <>
-                {s.poster && !multi && <img src={s.poster} alt="" aria-hidden="true" decoding="async" loading="lazy" style={{ filter: 'blur(28px) brightness(.95)', transform: 'scale(1.25)' }} />}
+                {s.poster && <img src={s.poster} alt="" aria-hidden="true" decoding="async" loading="lazy" style={{ filter: 'blur(28px)', transform: 'scale(1.25)' }} />}
+                {!noVideo && <video ref={el => { if (el) { el.muted = true; bref.current[i] = el; } }} src={s.url} muted playsInline loop preload={i <= idx ? 'auto' : 'none'} aria-hidden="true" tabIndex={-1}
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(28px)', transform: 'scale(1.25)' }} />}
                 {s.poster && <img src={s.poster} alt="" onError={() => fail(s)} decoding="async" fetchpriority={i === 0 ? 'high' : 'low'} loading={i === 0 ? 'eager' : 'lazy'} style={{ position: 'absolute', inset: 0, objectFit: multi ? 'cover' : 'contain' }} />}
                 {!noVideo && (
                   <video ref={el => { if (el) { el.muted = true; vref.current[i] = el; } }} onError={() => { if (!s.poster) fail(s); }} src={s.url} muted playsInline loop preload={(multi || i <= idx) ? 'auto' : 'none'} aria-hidden="true" tabIndex={-1}
