@@ -959,6 +959,7 @@ function App({ sb, session, onSignOut }) {
   const setPricingMargin = (value) => setData(d => ({ ...d, pricingMargin: value }));
   const applyPrice = (productId, field, price) => updateProduct(productId, { [field]: Math.round(price * 100) / 100 });
 
+  const saveTraffic = (patch) => setData(d => ({ ...d, traffic: { ...(d.traffic || {}), ...patch } }));
   const addTab = (t) => setData(d => ({ ...d, catalogTabs: [...(d.catalogTabs || []), t] }));
   const updateTab = (id, patch) => setData(d => ({ ...d, catalogTabs: (d.catalogTabs || []).map(t => t.id === id ? { ...t, ...patch } : t) }));
   const deleteTab = (id) => setData(d => ({ ...d, catalogTabs: (d.catalogTabs || []).filter(t => t.id !== id) }));
@@ -977,11 +978,24 @@ function App({ sb, session, onSignOut }) {
     try {
       const ord = new Map((data.catalogOrder || []).map((id, i) => [id, i]));
       const ordered = data.products.map((p, i) => ({ p, k: ord.has(p.id) ? ord.get(p.id) : 100000 + i })).sort((a, b) => a.k - b.k).map(x => x.p);
+      // tamanhos dos arquivos de foto (para o catálogo medir o tráfego que cada visita gasta)
+      const sizeMap = {};
+      try {
+        for (let off = 0; off < 10000; off += 1000) {
+          const lr = await sb.storage.from('product-photos').list('', { limit: 1000, offset: off });
+          if (lr.error || !lr.data || !lr.data.length) break;
+          lr.data.forEach(o => { if (o.metadata && o.metadata.size) sizeMap[o.name] = o.metadata.size; });
+          if (lr.data.length < 1000) break;
+        }
+      } catch (e) { /* sem tamanhos: o catálogo publica igual */ }
+      const keyOf = (u) => { try { return decodeURIComponent(String(u).split('/product-photos/')[1] || '').split('?')[0]; } catch (e) { return ''; } };
       const snapshot = ordered.map(p => ({
         id: p.id, name: p.name, category: p.category,
         photos: p.photos || [], price: p.retail || 0,
         description: p.description || '', notes: p.notes || '',
         variants: (p.variants || []).map(v => ({ color: v.color, size: v.size, inStock: v.stock > 0 })),
+        photoBytes: (p.photos || []).map(u => sizeMap[keyOf(u)] || 0),
+        thumbBytes: (p.photos || []).map(u => sizeMap[keyOf(thumbOf(u))] || 0),
       }));
       const validIds = new Set(snapshot.map(p => p.id));
       const tabsSnap = (data.catalogTabs || []).filter(t => t.active !== false).map((t, i) => ({
@@ -1095,7 +1109,7 @@ function App({ sb, session, onSignOut }) {
             clients={data.clients} storeName={(data.catalogSettings && data.catalogSettings.storeName) || 'movia.'}
             todaySummary={agendaSummary(data, localISO())} onOpenAgenda={() => { setTab('agenda'); window.scrollTo(0, 0); }}
             catalogTabs={data.catalogTabs} onOpenActivity={() => { setTab('activity'); window.scrollTo(0, 0); }}
-            catalogTabs={data.catalogTabs} onOpenActivity={() => { setTab('activity'); window.scrollTo(0, 0); }}
+            traffic={data.traffic || {}} onTraffic={saveTraffic}
           />
         )}
         {tab === 'products' && (
@@ -1154,7 +1168,7 @@ function App({ sb, session, onSignOut }) {
             onAddTask={addTask} onUpdateTask={updateTask} onDeleteTask={deleteTask} onToggleDone={toggleTaskDone}
             onAddReceivables={addReceivables} onMarkPaid={markPaid} onUndoPaid={undoPaid} onDeleteReceivable={deleteReceivable} onOpenAlerts={() => { setTab('alerts'); window.scrollTo(0, 0); }} onOpenSales={() => { setTab('sales'); window.scrollTo(0, 0); }} />
         )}
-        {tab === 'activity' && <ActivityTab tabs={data.catalogTabs || []} />}
+        {tab === 'activity' && <ActivityTab tabs={data.catalogTabs || []} traffic={data.traffic || {}} onTraffic={saveTraffic} />}
         {tab === 'alerts' && (
           <AlertsTab />
         )}
@@ -1961,7 +1975,138 @@ function LiveMonitor({ value, onClick }) {
     </button>
   );
 }
-function ActivityTab({ tabs, compact, onOpenActivity }) {
+// ---------- Tráfego estimado do Supabase ----------
+const fmtGB = (b) => (b / 1073741824).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' GB';
+const fmtMB = (b) => (b / 1048576).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
+function cycleStartOf(day) {
+  // início do ciclo de cobrança (00:00 de Brasília no dia escolhido), o mais recente que já passou
+  const d = Math.max(1, Math.min(28, Number(day) || 1));
+  const nowBr = new Date(Date.now() - 3 * 3600 * 1000);
+  let y = nowBr.getUTCFullYear(), m = nowBr.getUTCMonth();
+  if (nowBr.getUTCDate() < d) { m -= 1; if (m < 0) { m = 11; y -= 1; } }
+  return new Date(Date.UTC(y, m, d, 3, 0, 0));
+}
+function TrafficPanel({ compact, settings, onSettings, onOpen }) {
+  const st = settings || {};
+  const quotaGb = Number(st.quotaGb) || 250;
+  const cycleDay = Number(st.cycleDay) || 1;
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  const [calInput, setCalInput] = useState('');
+  const [showCfg, setShowCfg] = useState(false);
+  const stRef = useRef(st); stRef.current = st;
+  const load = async () => {
+    try {
+      const cs = cycleStartOf(stRef.current.cycleDay); const now = new Date();
+      const cal = stRef.current.cal && stRef.current.cal.at && new Date(stRef.current.cal.at) >= cs ? stRef.current.cal : null;
+      const day0 = new Date(Math.floor((Date.now() - 3 * 3600 * 1000) / 86400000) * 86400000 + 3 * 3600 * 1000);
+      const calls = [
+        sb.rpc('traffic_summary', { p_from: cs.toISOString(), p_to: new Date(now.getTime() + 60000).toISOString(), p_bucket: 'day' }),
+        sb.rpc('traffic_summary', { p_from: new Date(now.getTime() - 24 * 3600 * 1000).toISOString(), p_to: new Date(now.getTime() + 60000).toISOString(), p_bucket: 'hour' }),
+        sb.rpc('traffic_summary', { p_from: day0.toISOString(), p_to: new Date(now.getTime() + 60000).toISOString(), p_bucket: 'day' }),
+      ];
+      if (cal) calls.push(sb.rpc('traffic_summary', { p_from: new Date(cal.at).toISOString(), p_to: new Date(now.getTime() + 60000).toISOString(), p_bucket: 'day' }));
+      const rs = await Promise.all(calls);
+      const bad = rs.find(r => r.error); if (bad) throw bad.error;
+      setData({ month: rs[0].data, hours: rs[1].data, today: rs[2].data, sinceCal: cal ? rs[3].data : null, cal });
+      setErr('');
+    } catch (e) { setErr(/traffic_|function|schema cache|not found/i.test(String(e && e.message)) ? 'setup' : 'erro'); }
+  };
+  const loadRef = useRef(load); loadRef.current = load;
+  useEffect(() => {
+    loadRef.current();
+    const iv = setInterval(() => { if (document.visibilityState === 'visible') loadRef.current(); }, 30000);
+    return () => clearInterval(iv);
+  }, [cycleDay, st.cal && st.cal.at]);
+
+  if (err === 'setup') return <Section title="Tráfego estimado"><div className="bg-neutral-950 border border-neutral-800 p-4 text-[13px] text-neutral-300">Falta rodar o arquivo <b>3-supabase-trafego.sql</b> no SQL Editor do Supabase para ligar esta medição.</div></Section>;
+  if (!data) return err ? <Section title="Tráfego estimado"><div className="text-[13px] text-neutral-500">Não foi possível carregar agora.</div></Section> : null;
+
+  const m = data.month || {}; const t = data.today || {}; const h = data.hours || {};
+  const estMonth = data.cal ? Number(data.cal.gb) * 1073741824 + Number((data.sinceCal || {}).img || 0) : Number(m.img || 0);
+  const quota = quotaGb * 1073741824; const pct = Math.min(999, (estMonth / quota) * 100);
+  const tone = pct >= 90 ? 'text-red-400' : pct >= 70 ? 'text-yellow-300' : 'text-green-400';
+  const barColor = pct >= 90 ? '#f87171' : pct >= 70 ? '#fde047' : '#4ade80';
+  const cs = cycleStartOf(cycleDay); const daysIn = Math.max(1, (Date.now() - cs.getTime()) / 86400000);
+  const last7 = (m.series || []).slice(-7); const dailyAvg = last7.length ? last7.reduce((a, x) => a + Number(x.img || 0), 0) / Math.max(1, Math.min(7, daysIn)) : 0;
+  const nextCycle = new Date(cs); nextCycle.setUTCMonth(nextCycle.getUTCMonth() + 1);
+  const daysLeft = Math.max(0, (nextCycle.getTime() - Date.now()) / 86400000);
+  const projected = estMonth + dailyAvg * daysLeft;
+  const perVisitToday = Number(t.visits) > 0 ? Number(t.img || 0) / Number(t.visits) : 0;
+  const perVisitMonth = Number(m.visits) > 0 ? Number(m.img || 0) / Number(m.visits) : 0;
+
+  const bar = (
+    <div>
+      <div className="flex items-baseline justify-between gap-3 mb-1">
+        <div className="text-[11px] uppercase tracking-wider text-neutral-400">Tráfego de fotos no ciclo (estimado)</div>
+        <div className={'fw-mono text-[13px] ' + tone}>{pct.toFixed(1).replace('.', ',')}%</div>
+      </div>
+      <div className="h-2.5 bg-neutral-800"><div className="h-2.5" style={{ width: Math.min(100, pct) + '%', background: barColor }} /></div>
+      <div className="text-[12px] text-neutral-300 mt-1.5">{fmtGB(estMonth)} de {quotaGb} GB{pct >= 70 ? ' — atenção: ' + (pct >= 90 ? 'perto de estourar a cota' : 'acima de 70% da cota') : ''}</div>
+    </div>
+  );
+  if (compact) {
+    return (
+      <button type="button" onClick={onOpen} className="w-full text-left bg-neutral-950 border border-neutral-800 p-3 mb-4" aria-label="Tráfego estimado. Toque para detalhar">{bar}</button>
+    );
+  }
+  const hourData = (h.series || []).map(x => ({ label: String(x.t).slice(11, 13) + 'h', mb: Math.round(Number(x.img || 0) / 1048576 * 10) / 10 }));
+  const dayData = (m.series || []).map(x => ({ label: String(x.t).slice(8, 10) + '/' + String(x.t).slice(5, 7), gb: Math.round(Number(x.img || 0) / 1073741824 * 100) / 100, visitas: Number(x.visits || 0) }));
+  const saveCal = () => { const v = Number(String(calInput).replace(',', '.')); if (!(v >= 0)) return; onSettings({ cal: { at: new Date().toISOString(), gb: v } }); setCalInput(''); };
+  const kpi = (label, value, sub) => (<div className="bg-neutral-950 border border-neutral-800 p-3"><div className="text-[11px] uppercase tracking-wider text-neutral-400">{label}</div><div className="fw-mono text-xl text-neutral-100 mt-1">{value}</div>{sub && <div className="text-[11px] text-neutral-500 mt-0.5">{sub}</div>}</div>);
+  return (
+    <Section title="Tráfego estimado (Supabase)">
+      <div className="bg-neutral-950 border border-neutral-800 p-4 mb-3">{bar}</div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+        {kpi('Hoje', fmtMB(Number(t.img || 0)), (t.visits || 0) + ' visitas')}
+        {kpi('Peso por visita', perVisitToday ? fmtMB(perVisitToday) : '—', 'hoje · ciclo: ' + (perVisitMonth ? fmtMB(perVisitMonth) : '—'))}
+        {kpi('Média por dia', fmtGB(dailyAvg), 'últimos 7 dias')}
+        {kpi('Projeção do ciclo', fmtGB(projected), projected > quota ? 'passa da cota de ' + quotaGb + ' GB' : 'dentro da cota')}
+      </div>
+      <div className="bg-neutral-950 border border-neutral-800 p-3 mb-3">
+        <div className="text-sm text-neutral-100 mb-2">Últimas 24 horas (MB por hora)</div>
+        <div style={{ width: '100%', height: 180 }}>
+          <ResponsiveContainer><LineChart data={hourData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid stroke="#262626" /><XAxis dataKey="label" stroke="#a3a3a3" tick={{ fontSize: 10 }} interval="preserveStartEnd" /><YAxis stroke="#a3a3a3" tick={{ fontSize: 10 }} />
+            <Tooltip contentStyle={{ background: '#0a0a0a', border: '1px solid #525252', color: '#fafafa' }} labelStyle={{ color: '#fafafa' }} formatter={(v) => [v + ' MB', 'Fotos baixadas']} />
+            <Line type="monotone" dataKey="mb" stroke="#4ade80" strokeWidth={2.5} dot={{ r: 2.5, fill: '#4ade80' }} isAnimationActive={false} />
+          </LineChart></ResponsiveContainer>
+        </div>
+        <div className="mt-2 flex items-start gap-2 text-[12px] text-neutral-300"><span style={{ width: 14, height: 4, background: '#4ade80', display: 'inline-block', borderRadius: 2, marginTop: 6, flexShrink: 0 }} /><span><b className="text-neutral-100 font-medium">Fotos baixadas:</b> peso estimado das fotos que as clientes carregaram em cada hora.</span></div>
+      </div>
+      <div className="bg-neutral-950 border border-neutral-800 p-3 mb-3">
+        <div className="text-sm text-neutral-100 mb-2">Ciclo atual (GB por dia)</div>
+        <div style={{ width: '100%', height: 180 }}>
+          <ResponsiveContainer><LineChart data={dayData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid stroke="#262626" /><XAxis dataKey="label" stroke="#a3a3a3" tick={{ fontSize: 10 }} interval="preserveStartEnd" /><YAxis stroke="#a3a3a3" tick={{ fontSize: 10 }} />
+            <Tooltip contentStyle={{ background: '#0a0a0a', border: '1px solid #525252', color: '#fafafa' }} labelStyle={{ color: '#fafafa' }} formatter={(v, n) => n === 'gb' ? [v + ' GB', 'Fotos baixadas'] : [v, 'Visitas']} />
+            <Line type="monotone" dataKey="gb" stroke="#60a5fa" strokeWidth={2.5} dot={{ r: 2.5, fill: '#60a5fa' }} isAnimationActive={false} />
+          </LineChart></ResponsiveContainer>
+        </div>
+        <div className="mt-2 flex items-start gap-2 text-[12px] text-neutral-300"><span style={{ width: 14, height: 4, background: '#60a5fa', display: 'inline-block', borderRadius: 2, marginTop: 6, flexShrink: 0 }} /><span><b className="text-neutral-100 font-medium">Fotos baixadas por dia:</b> soma do peso estimado das fotos carregadas no dia, em GB.</span></div>
+      </div>
+      {Number(m.unknown) > 0 && <div className="text-[12px] text-yellow-300 border border-yellow-700 p-2 mb-3">{m.unknown} foto(s) carregadas sem tamanho conhecido ficaram fora da conta. Clique em Publicar catálogo de novo para registrar os tamanhos.</div>}
+      <div className="bg-neutral-950 border border-neutral-800 p-4">
+        <button type="button" className="fw-btn-ghost" onClick={() => setShowCfg(o => !o)}>{showCfg ? 'Fechar ajustes' : 'Ajustar com o número oficial'}</button>
+        {showCfg && (
+          <div className="mt-3 space-y-3">
+            <div className="text-[12px] text-neutral-400">Para a estimativa ficar precisa, abra no Supabase <b>Billing → Usage</b>, veja o <b>Cached Egress</b> em GB e digite aqui. A partir daí, o sistema soma o que for baixado depois disso ao número oficial.{data.cal ? ' Último ajuste: ' + Number(data.cal.gb).toLocaleString('pt-BR') + ' GB em ' + new Date(data.cal.at).toLocaleString('pt-BR') + '.' : ''}</div>
+            <div className="flex flex-wrap gap-2 items-end">
+              <Field label="Cached Egress oficial (GB)"><input className="fw-input" inputMode="decimal" style={{ maxWidth: 160 }} value={calInput} onChange={e => setCalInput(e.target.value)} placeholder="ex.: 3,2" /></Field>
+              <button type="button" className="fw-btn" onClick={saveCal}>Ajustar</button>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Field label="Cota do plano (GB)"><input className="fw-input" inputMode="numeric" style={{ maxWidth: 120 }} value={st.quotaGb != null ? st.quotaGb : 250} onChange={e => onSettings({ quotaGb: e.target.value === '' ? '' : Number(e.target.value) })} /></Field>
+              <Field label="Dia em que o ciclo renova (1 a 28)"><input className="fw-input" inputMode="numeric" style={{ maxWidth: 120 }} value={st.cycleDay != null ? st.cycleDay : 1} onChange={e => onSettings({ cycleDay: e.target.value === '' ? '' : Number(e.target.value) })} /></Field>
+            </div>
+            <div className="text-[11px] text-neutral-500">O sistema só enxerga o que as clientes baixam pelo catálogo. O painel da gestora e robôs de busca também gastam um pouco, e o ajuste com o número oficial corrige isso.</div>
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
+function ActivityTab({ tabs, compact, onOpenActivity, traffic, onTraffic }) {
   const [range, setRange] = useState('today');
   const [sum, setSum] = useState(null);
   const [live, setLive] = useState(null);
@@ -2115,6 +2260,8 @@ function ActivityTab({ tabs, compact, onOpenActivity }) {
         </div>
       </Section>
 
+      <TrafficPanel compact={compact} settings={traffic} onSettings={onTraffic} onOpen={onOpenActivity} />
+
       {!compact && (
       <div>
       <Section title="Funil de compra">
@@ -2216,10 +2363,10 @@ function ActivityTab({ tabs, compact, onOpenActivity }) {
 }
 
 
-function DashboardTab({ revenueThisMonth, profitThisMonth, pendingOrders, lowStock, revenueByMonth, salesByType, clients, storeName, todaySummary, onOpenAgenda, catalogTabs, onOpenActivity }) {
+function DashboardTab({ revenueThisMonth, profitThisMonth, pendingOrders, lowStock, revenueByMonth, salesByType, clients, storeName, todaySummary, onOpenAgenda, catalogTabs, onOpenActivity, traffic, onTraffic }) {
   return (
     <div>
-      {sb && <ActivityTab compact tabs={catalogTabs || []} onOpenActivity={onOpenActivity} />}
+      {sb && <ActivityTab compact tabs={catalogTabs || []} onOpenActivity={onOpenActivity} traffic={traffic} onTraffic={onTraffic} />}
       {todaySummary && <TodayCard summary={todaySummary} onOpen={onOpenAgenda} />}
       <div className="fw-clip bg-neutral-950 border border-neutral-800 border-b-2 border-b-white px-4 md:px-6 py-5 mb-8 flex flex-wrap gap-4 md:gap-6">
         <StatCard label="Vendas do mês" value={formatBRL(revenueThisMonth)} />
@@ -2820,6 +2967,16 @@ function TabsManager({ products, tabs, catalogUrl, onAdd, onUpdate, onDelete, on
   );
 }
 
+function FailThumb({ url }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <div className="w-16 h-16 shrink-0 bg-neutral-900 border border-neutral-700 flex items-center justify-center overflow-hidden">
+      {broken
+        ? <span className="text-[9px] leading-tight text-neutral-400 text-center px-1">sem prévia (formato não abre aqui)</span>
+        : <img src={url} alt="" className="w-full h-full object-cover" onError={() => setBroken(true)} />}
+    </div>
+  );
+}
 function PhotoOptimizer({ sb, products, onReplace }) {
   const [state, setState] = useState({ running: false, done: 0, total: 0, fail: [], finished: false });
   const urls = [...new Set(products.flatMap(p => p.photos || []).filter(u => u && !isOptPhoto(u) && /\/product-photos\//.test(u)))];
@@ -2832,7 +2989,7 @@ function PhotoOptimizer({ sb, products, onReplace }) {
         const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status);
         const blob = await r.blob();
         map[u] = await uploadOptimizedPhoto(sb, blob);
-      } catch (e) { fail.push(u.split('/').pop() + ' — ' + (e.message || 'erro')); }
+      } catch (e) { fail.push({ url: u, err: (e && e.message) || 'erro' }); }
       setState(s => ({ ...s, done: i + 1, fail: [...fail] }));
     }
     if (Object.keys(map).length) onReplace(map);
@@ -2851,7 +3008,24 @@ function PhotoOptimizer({ sb, products, onReplace }) {
           </div>
         )}
         {state.fail.length > 0 && (
-          <div className="mt-3 text-[12px] text-red-400"><div className="mb-1">Não consegui converter {state.fail.length} foto(s):</div>{state.fail.slice(0, 8).map((f, i) => <div key={i} className="truncate">{f}</div>)}</div>
+          <div className="mt-4">
+            <div className="text-[13px] text-red-400 mb-2">Não consegui converter {state.fail.length} foto(s). Reenvie estas fotos pelo cadastro do produto (de preferência já em JPG):</div>
+            <div className="space-y-2">
+              {state.fail.map((f, i) => {
+                const where = [];
+                products.forEach(p => (p.photos || []).forEach((u, k) => { if (u === f.url) where.push({ name: p.name, n: k + 1, of: (p.photos || []).length }); }));
+                return (
+                  <div key={i} className="flex items-center gap-3 border border-neutral-800 p-2">
+                    <FailThumb url={f.url} />
+                    <div className="min-w-0 flex-1">
+                      {where.length ? where.map((w, j) => <div key={j} className="text-[13px] text-neutral-100 truncate">{w.name} <span className="text-neutral-400">· foto {w.n} de {w.of}</span></div>) : <div className="text-[13px] text-neutral-300">Foto sem produto vinculado</div>}
+                      <div className="text-[11px] text-neutral-500 truncate">{f.err}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
       </div>
     </Section>
