@@ -562,42 +562,63 @@ function App({ sb, session, onSignOut }) {
     return row;
   };
 
+  const [loadError, setLoadError] = useState('');
+  const [loadTry, setLoadTry] = useState(0);
+  const hadContent = useRef(false);
+  const contentOf = (d) => !!(d && ((d.products || []).length || (d.sales || []).length || (d.clients || []).length));
+  const keepLocalCopy = (d) => { try { if (contentOf(d)) localStorage.setItem('movia_backup_v1', JSON.stringify({ at: new Date().toISOString(), data: d })); } catch (e) { /* ignora */ } };
+
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      try {
-        const { data: row, error } = await sb
-          .from('movia_data')
-          .select('data, updated_at')
-          .eq('user_id', SHARED_STORE_ID)
-          .maybeSingle();
-        if (error) throw error;
-        verRef.current = row && row.updated_at ? row.updated_at : null;
-        skipSave.current = true;
-        setData(row && row.data && Object.keys(row.data).length ? { ...emptyData(), ...row.data } : emptyData());
-      } catch (e) {
-        console.error('Erro ao carregar dados:', e);
-        setData(emptyData());
+      let lastErr = null;
+      for (let i = 0; i < 3 && !cancelled; i++) {
+        try {
+          const { data: row, error } = await sb.from('movia_data').select('data, updated_at').eq('user_id', SHARED_STORE_ID).maybeSingle();
+          if (error) throw error;
+          if (cancelled) return;
+          verRef.current = row && row.updated_at ? row.updated_at : null;
+          skipSave.current = true;
+          const d = row && row.data && Object.keys(row.data).length ? { ...emptyData(), ...row.data } : emptyData();
+          hadContent.current = contentOf(d); keepLocalCopy(d);
+          setLoadError(''); setData(d);
+          return;
+        } catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 1200 * (i + 1))); }
       }
+      if (!cancelled) { console.error('Erro ao carregar dados:', lastErr); setLoadError((lastErr && lastErr.message) || 'sem conexão'); }
     })();
-  }, []);
+    return () => { cancelled = true; };
+  }, [loadTry]);
 
   useEffect(() => {
     if (data === null) return;
     if (skipSave.current) { skipSave.current = false; return; }
+    // trava de segurança: nunca grava "vazio" por cima de dados que existiam
+    if (hadContent.current && !contentOf(data)) {
+      setSaveState('blocked');
+      (async () => { const row = await pullServer(); if (row && contentOf(row.data)) applyServer(row, 'blocked'); })();
+      return;
+    }
+    if (contentOf(data)) hadContent.current = true;
     setSaveState('saving'); dirty.current = true;
     const t = setTimeout(async () => {
       const newVer = new Date().toISOString();
       const plainSave = async () => {
         const { error } = await sb.from('movia_data').upsert({ user_id: SHARED_STORE_ID, data, updated_at: newVer });
         if (error) throw error;
-        verRef.current = newVer; dirty.current = false; setSaveState('saved');
+        verRef.current = newVer; dirty.current = false; keepLocalCopy(data); setSaveState('saved');
       };
       try {
-        if (!verRef.current) { await plainSave(); return; }
+        if (!verRef.current) {
+          // primeira gravação: só cria se o registro realmente não existir (nunca sobrescreve)
+          const { error } = await sb.from('movia_data').insert({ user_id: SHARED_STORE_ID, data, updated_at: newVer });
+          if (error) throw error;
+          verRef.current = newVer; dirty.current = false; keepLocalCopy(data); setSaveState('saved'); return;
+        }
         // só grava se ninguém mais salvou nesse meio tempo
         const r = await sb.from('movia_data').update({ data, updated_at: newVer }).eq('user_id', SHARED_STORE_ID).eq('updated_at', verRef.current).select('updated_at');
         if (r.error) { await plainSave(); return; }
-        if (r.data && r.data.length > 0) { verRef.current = newVer; dirty.current = false; setSaveState('saved'); return; }
+        if (r.data && r.data.length > 0) { verRef.current = newVer; dirty.current = false; keepLocalCopy(data); setSaveState('saved'); return; }
         const row = await pullServer();
         if (!row || sameTime(row.updated_at, verRef.current)) { await plainSave(); return; }
         dirty.current = false; applyServer(row, 'conflict');
@@ -721,6 +742,19 @@ function App({ sb, session, onSignOut }) {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [!!session]);
 
+  if (data === null && loadError) {
+    return (
+      <div className="min-h-screen bg-black text-neutral-200 flex items-center justify-center p-6">
+        <div className="max-w-sm text-center">
+          <div className="text-lg font-semibold mb-2">Não consegui carregar os dados</div>
+          <div className="text-[14px] text-neutral-400 mb-1">Seus dados <b className="text-neutral-200">não foram alterados</b>. O sistema não salva nada enquanto não conseguir ler o que existe.</div>
+          <div className="text-[12px] text-neutral-500 mb-5">Motivo: {loadError}</div>
+          <button className="fw-btn" onClick={() => { setLoadError(''); setLoadTry(n => n + 1); }}>Tentar de novo</button>
+          <div className="mt-3"><button className="text-[12px] text-neutral-500 underline" onClick={onSignOut}>sair e entrar de novo</button></div>
+        </div>
+      </div>
+    );
+  }
   if (data === null) {
     return (
       <div className="min-h-screen bg-black text-neutral-500 flex items-center justify-center fw-mono text-sm">
@@ -941,7 +975,7 @@ function App({ sb, session, onSignOut }) {
           <img src={LOGO_DATA_URI} alt="movia." className="h-6 w-auto" />
           <div className="flex items-center gap-3">
             <span className="fw-mono text-[10px] text-neutral-500">
-              {saveState === 'saving' ? 'salvando...' : saveState === 'error' ? 'erro ao salvar' : saveState === 'conflict' ? 'outro aparelho salvou: recarregado' : saveState === 'synced' ? 'atualizado' : 'salvo'}
+              {saveState === 'saving' ? 'salvando...' : saveState === 'error' ? 'erro ao salvar' : saveState === 'conflict' ? 'outro aparelho salvou: recarregado' : saveState === 'blocked' ? 'proteção: não salvou vazio' : saveState === 'synced' ? 'atualizado' : 'salvo'}
             </span>
             <button onClick={() => setMenuOpen(true)} aria-label="Abrir menu" className="text-white p-2 -mr-2">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
@@ -981,6 +1015,19 @@ function App({ sb, session, onSignOut }) {
         <div className="px-5 py-3 border-t border-neutral-800">
           <div className="fw-mono text-[10px] text-neutral-600 mb-2">
             {saveState === 'saving' ? 'salvando...' : saveState === 'error' ? 'erro ao salvar' : saveState === 'conflict' ? 'outro aparelho salvou: dados recarregados, refaça a última alteração' : saveState === 'synced' ? 'dados atualizados de outro aparelho' : 'dados salvos'}
+          </div>
+          <div className="flex gap-3 mb-2 text-[11px]">
+            <button className="text-neutral-400 hover:text-white underline" onClick={() => {
+              try { const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), data }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'backup-movia-' + localISO() + '.json'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { /* ignora */ }
+            }}>baixar backup</button>
+            <label className="text-neutral-400 hover:text-white underline cursor-pointer">restaurar backup
+              <input type="file" accept="application/json,.json" className="hidden" onChange={e => {
+                const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+                const rd = new FileReader();
+                rd.onload = () => { try { const j = JSON.parse(rd.result); const d = j.data || j; if (!d || !Array.isArray(d.products)) throw new Error('arquivo inválido'); if (window.confirm('Restaurar este backup? Os dados atuais serão substituídos (' + (d.products || []).length + ' produtos, ' + (d.sales || []).length + ' vendas, ' + (d.clients || []).length + ' clientes).')) { hadContent.current = false; setData({ ...emptyData(), ...d }); } } catch (x) { window.alert('Não consegui ler esse arquivo de backup.'); } };
+                rd.readAsText(f);
+              }} />
+            </label>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[11px] text-neutral-500 truncate max-w-[120px]" title={session.user.email}>{session.user.email}</span>
