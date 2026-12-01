@@ -87,6 +87,7 @@ function isBot() {
   try { return !!navigator.webdriver || /bot|crawl|spider|headless|lighthouse|pagespeed/i.test(navigator.userAgent || ''); } catch (e) { return false; }
 }
 // chamada que sobrevive à troca de aplicativo (ex.: abrir o WhatsApp logo em seguida)
+const thumbOf = (u) => (/_o\.jpg(\?|$)/.test(u || '') ? u.replace(/_o\.jpg/, '_t.jpg') : u);
 function rpcKeep(name, args) {
   try {
     return fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }, body: JSON.stringify(args) }).then(() => {}, () => {});
@@ -400,7 +401,7 @@ function LookCard({ product, promo, onAddToCart, onOpenLightbox, onView, activeS
       >
         {photos[0] ? (
           <img
-            src={photos[0]} alt={product.name}
+            src={thumbOf(photos[0])} alt={product.name} loading="lazy" decoding="async"
             className="w-full h-full object-cover"
             style={{
               ...(allOutOfStock ? { filter: 'grayscale(1)', opacity: 0.45 } : {}),
@@ -425,7 +426,7 @@ function LookCard({ product, promo, onAddToCart, onOpenLightbox, onView, activeS
         <div className="flex flex-wrap gap-1.5 mt-2">
           {photos.map((ph, i) => (
             <img
-              key={i} src={ph} alt=""
+              key={i} src={thumbOf(ph)} alt="" loading="lazy" decoding="async"
               onClick={() => openPhotos(photos, i, `${product.id}-${i}`)}
               className="w-11 h-11 object-cover cursor-pointer opacity-70 hover:opacity-100 transition-opacity"
               style={{ viewTransitionName: activeSourceKey === `${product.id}-${i}` ? 'active-photo' : 'none' }}
