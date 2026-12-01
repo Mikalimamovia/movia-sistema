@@ -36,6 +36,8 @@
   .promo-badge { position: absolute; top: 10px; right: 10px; background: var(--accent); color: #fff; font-family: 'Jost', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: .04em; padding: 5px 9px; }
   @keyframes swipeHand { 0% { transform: translateX(34px) rotate(8deg); opacity: 0; } 15% { opacity: 1; } 55% { transform: translateX(-34px) rotate(-8deg); opacity: 1; } 75% { opacity: 0; } 100% { transform: translateX(-34px) rotate(-8deg); opacity: 0; } }
   .swipe-hand { animation: swipeHand 1.8s ease-in-out infinite; }
+  .tagline { max-width: 340px; text-wrap: balance; }
+  @media (min-width: 768px) { .tagline { max-width: none; white-space: nowrap; } }
   .hero-wrap { display: block; }
   .hero-panel { display: none; }
   .hero-box { position: relative; overflow: hidden; width: 100%; aspect-ratio: 4 / 5; background: #e9e1d6; }
@@ -460,9 +462,13 @@ const DEFAULT_MUSIC = 'media/musica-capa.mp3';
 const MUSIC_OFF_KEY = 'movia_music_off';
 const IconSound = ({ on }) => <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>{on ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/> : <path d="M16 9.5l5 5M21 9.5l-5 5"/>}</svg>;
 const VIDEO_MAX_MS = 12000; // vídeo mais longo que isso passa para o próximo slide aos 12 s
-function HeroSlider({ slides, effect, kicker, title, onCta, ctaLabel }) {
+function HeroSlider({ slides: allSlides, effect, kicker, title, onCta, ctaLabel }) {
+  const [failed, setFailed] = useState({});
+  const slides = allSlides.filter(s => !failed[s.url]);
   const n = slides.length;
-  const [idx, setIdx] = useState(0);
+  const fail = (s) => setFailed(f => ({ ...f, [s.url]: true }));
+  const [idx0, setIdx] = useState(0);
+  const idx = n ? Math.min(idx0, n - 1) : 0;
   const [prev, setPrev] = useState(0);
   const [maxSeen, setMaxSeen] = useState(0);
   const [reduced] = useState(() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } });
@@ -499,6 +505,7 @@ function HeroSlider({ slides, effect, kicker, title, onCta, ctaLabel }) {
     return { opacity: on ? 1 : 0, transition: reduced ? 'none' : 'opacity 1.4s ease', zIndex: on ? 2 : 1 };
   };
   const titleStyle = { margin: 0, fontWeight: 300, letterSpacing: '-0.02em', lineHeight: 1.04, whiteSpace: 'pre-line' };
+  if (n === 0) return null;
   return (
     <div className="hero-wrap">
       <div className="hero-panel">
@@ -514,14 +521,14 @@ function HeroSlider({ slides, effect, kicker, title, onCta, ctaLabel }) {
           <div key={s.url} className="hero-slide" style={slideStyle(i)} aria-hidden={i !== idx}>
             {s.type === 'video' ? (
               <>
-                {s.poster && <img src={s.poster} alt="" decoding="async" fetchpriority={i === 0 ? 'high' : 'low'} loading={i === 0 ? 'eager' : 'lazy'} />}
+                {s.poster && <img src={s.poster} alt="" onError={() => fail(s)} decoding="async" fetchpriority={i === 0 ? 'high' : 'low'} loading={i === 0 ? 'eager' : 'lazy'} />}
                 {!noVideo && (
-                  <video ref={el => { if (el) { el.muted = true; vref.current[i] = el; } }} src={s.url} muted playsInline loop preload={i <= idx ? 'auto' : 'none'} aria-hidden="true" tabIndex={-1}
+                  <video ref={el => { if (el) { el.muted = true; vref.current[i] = el; } }} onError={() => { if (!s.poster) fail(s); }} src={s.url} muted playsInline loop preload={i <= idx ? 'auto' : 'none'} aria-hidden="true" tabIndex={-1}
                     style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
                 )}
               </>
             ) : (
-              <img src={heroSmall(s.url)} srcSet={heroSmall(s.url) + ' 900w, ' + heroSrc(s.url) + ' 1600w'} sizes="(min-width: 768px) 55vw, 100vw" alt="" decoding="async"
+              <img onError={() => fail(s)} src={heroSmall(s.url)} srcSet={heroSmall(s.url) + ' 900w, ' + heroSrc(s.url) + ' 1600w'} sizes="(min-width: 768px) 55vw, 100vw" alt="" decoding="async"
                 fetchpriority={i === 0 ? 'high' : 'low'} loading={i === 0 ? 'eager' : 'lazy'} />
             )}
           </div>
@@ -1202,7 +1209,7 @@ function App() {
         </div>
       )}
 
-      <div className="max-w-6xl mx-auto px-6 mt-8">
+      <div className="mt-8">
         <div
           className="relative w-full flex items-center justify-center overflow-hidden"
           style={{ height: '52px', backgroundColor: 'var(--band)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}
@@ -1214,7 +1221,7 @@ function App() {
 
       {isMain && (
         <div className="max-w-6xl mx-auto px-6 py-12 text-center">
-          <p className="f-display" style={{ margin: '0 auto', maxWidth: 640, fontSize: 'clamp(19px, 3.6vw, 26px)', lineHeight: 1.4, fontWeight: 300 }}>{site.tagline || 'Peças que acompanham o treino e continuam bonitas fora dele.'}</p>
+          <p className="f-display tagline" style={{ margin: '0 auto', fontSize: 'clamp(19px, 3.6vw, 26px)', lineHeight: 1.4, fontWeight: 300 }}>{site.tagline || 'Peças que acompanham o treino e continuam bonitas fora dele.'}</p>
         </div>
       )}
 
