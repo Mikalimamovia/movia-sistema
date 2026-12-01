@@ -387,6 +387,19 @@ async function uploadHeroPhoto(sb, blob) {
   const b = await sb.storage.from('product-photos').upload(base + '_m.jpg', small, opt); if (b.error) throw b.error;
   return sb.storage.from('product-photos').getPublicUrl(base + '_o.jpg').data.publicUrl;
 }
+const DEFAULT_HERO_SLIDES = [
+  { type: 'video', url: 'media/capa-video-1.mp4', poster: 'media/capa-video-1-foto.jpg' },
+  { type: 'video', url: 'media/capa-video-2.mp4', poster: 'media/capa-video-2-foto.jpg' },
+];
+const HERO_VIDEO_MAX_MB = 8;
+async function uploadHeroVideo(sb, file) {
+  if (!/mp4/i.test(file.type) && !/\.mp4$/i.test(file.name)) throw new Error('Envie o vídeo em MP4.');
+  if (file.size > HERO_VIDEO_MAX_MB * 1048576) throw new Error('Vídeo com ' + (file.size / 1048576).toFixed(1).replace('.', ',') + ' MB. O máximo é ' + HERO_VIDEO_MAX_MB + ' MB: comprima antes (720p, sem som, até 15 s).');
+  const name = uid('hero') + '.mp4';
+  const r = await sb.storage.from('product-photos').upload(name, file, { upsert: true, contentType: 'video/mp4', cacheControl: '31536000' });
+  if (r.error) throw r.error;
+  return sb.storage.from('product-photos').getPublicUrl(name).data.publicUrl;
+}
 const PAY_LABELS = { pix: 'Pix', debito: 'Débito', credito: 'Crédito', crediario: 'Crediário' };
 function buildInstallments(o) {
   const n = Math.max(1, Math.min(24, Number(o.n) || 1));
@@ -1123,10 +1136,10 @@ function App({ sb, session, onSignOut }) {
         updated_at: new Date().toISOString(),
       };
       const st = (data.catalogSettings && data.catalogSettings.site) || {};
-      const heroImgs = (st.heroImages || []).filter(Boolean).slice(0, 3);
+      const slidesSrc = Array.isArray(st.heroSlides) ? st.heroSlides : null;
       const heroSizes = {};
-      heroImgs.forEach(u => { [keyOf(u), keyOf(String(u).replace(/_o\.jpg/, '_m.jpg'))].forEach(k => { if (k && sizeMap[k]) heroSizes[k] = sizeMap[k]; }); });
-      const siteSnap = { heroImages: heroImgs, heroEffect: st.heroEffect || 'fade', heroKicker: st.heroKicker || '', heroTitle: st.heroTitle || '', heroCta: st.heroCta || '', tagline: st.tagline || '', about: st.about || '', instagram: st.instagram || '', hours: st.hours || '', cnpj: st.cnpj || '', heroSizes };
+      (slidesSrc || []).forEach(s => { [keyOf(s.url), keyOf(String(s.url).replace(/_o\.jpg/, '_m.jpg')), keyOf(s.poster || '')].forEach(k => { if (k && sizeMap[k]) heroSizes[k] = sizeMap[k]; }); });
+      const siteSnap = { ...(slidesSrc ? { heroSlides: slidesSrc.filter(s => s && s.url && (s.type !== 'video' || s.poster)).slice(0, 3) } : {}), heroEffect: st.heroEffect || 'fade', heroKicker: st.heroKicker || '', heroTitle: st.heroTitle || '', heroCta: st.heroCta || '', tagline: st.tagline || '', about: st.about || '', instagram: st.instagram || '', hours: st.hours || '', cnpj: st.cnpj || '', heroSizes };
       let { error } = await sb.from('catalog_public').upsert({ ...row, tabs: tabsSnap, site: siteSnap });
       if (error && /\bsite\b/i.test(error.message || '')) {
         // coluna "site" ainda não existe: publica produtos e abas, avisa que o visual novo falta
@@ -1202,7 +1215,7 @@ function App({ sb, session, onSignOut }) {
           <div className="fw-mono text-[10px] text-neutral-600 mb-2">
             {saveState === 'saving' ? 'salvando...' : saveState === 'error' ? 'erro ao salvar' : saveState === 'conflict' ? 'outro aparelho salvou: dados recarregados, refaça a última alteração' : saveState === 'synced' ? 'dados atualizados de outro aparelho' : 'dados salvos'}
           </div>
-          <div className="fw-mono text-[10px] text-neutral-600 mb-1">versão 01/12 · visual novo</div>
+          <div className="fw-mono text-[10px] text-neutral-600 mb-1">versão 01/12 · capa com vídeo</div>
           <div className="flex gap-3 mb-2 text-[11px]">
             <button className="text-neutral-400 hover:text-white underline" onClick={() => {
               try { const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), data }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'backup-movia-' + localISO() + '.json'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { /* ignora */ }
@@ -3233,42 +3246,76 @@ function CatalogOrderManager({ products, order, tabs, onChange }) {
 }
 function SiteAppearance({ sb, settings, onSave }) {
   const st = (settings && settings.site) || {};
-  const [f, setF] = useState({ heroImages: st.heroImages || [], heroEffect: st.heroEffect || 'fade', heroKicker: st.heroKicker || '', heroTitle: st.heroTitle || 'Feita para\no seu movimento.', heroCta: st.heroCta || 'Ver catálogo', tagline: st.tagline || 'Peças que acompanham o treino e continuam bonitas fora dele.', about: st.about || '', instagram: st.instagram || '', hours: st.hours || '', cnpj: st.cnpj || '' });
+  const initSlides = Array.isArray(st.heroSlides) ? st.heroSlides : ((st.heroImages || []).length ? st.heroImages.map(u => ({ type: 'image', url: u })) : DEFAULT_HERO_SLIDES);
+  const [f, setF] = useState({ heroSlides: initSlides, heroEffect: st.heroEffect || 'fade', heroKicker: st.heroKicker || '', heroTitle: st.heroTitle || 'Feita para\no seu movimento.', heroCta: st.heroCta || 'Ver catálogo', tagline: st.tagline || 'Peças que acompanham o treino e continuam bonitas fora dele.', about: st.about || '', instagram: st.instagram || '', hours: st.hours || '', cnpj: st.cnpj || '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState(false);
   const set = (k, v) => { setSaved(false); setF(x => ({ ...x, [k]: v })); };
+  const slides = f.heroSlides;
   const addImg = async (file) => {
-    if (!file || f.heroImages.length >= 3) return;
+    if (!file || slides.length >= 3) return;
     setBusy(true); setErr('');
-    try { const url = await uploadHeroPhoto(sb, file); set('heroImages', [...f.heroImages, url]); }
+    try { const url = await uploadHeroPhoto(sb, file); set('heroSlides', [...slides, { type: 'image', url }]); }
     catch (e) { setErr('Não consegui enviar essa foto. Tente outra (JPG, PNG ou HEIC).'); }
     setBusy(false);
   };
-  const move = (i, d) => { const a = [...f.heroImages]; const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; set('heroImages', a); };
-  const thumb = (u) => String(u).replace(/_o\.jpg/, '_m.jpg');
+  const addVideo = async (file) => {
+    if (!file || slides.length >= 3) return;
+    setBusy(true); setErr('');
+    try { const url = await uploadHeroVideo(sb, file); set('heroSlides', [...slides, { type: 'video', url, poster: '' }]); }
+    catch (e) { setErr((e && e.message) || 'Não consegui enviar o vídeo.'); }
+    setBusy(false);
+  };
+  const setPoster = async (i, file) => {
+    if (!file) return;
+    setBusy(true); setErr('');
+    try { const url = await uploadHeroPhoto(sb, file); set('heroSlides', slides.map((s, k) => k === i ? { ...s, poster: url.replace(/_o\.jpg/, '_m.jpg') } : s)); }
+    catch (e) { setErr('Não consegui enviar a foto de capa do vídeo.'); }
+    setBusy(false);
+  };
+  const move = (i, d) => { const a = [...slides]; const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; set('heroSlides', a); };
+  const thumb = (s) => s.type === 'video' ? (s.poster || '') : String(s.url).replace(/_o\.jpg/, '_m.jpg');
+  const missingPoster = slides.some(s => s.type === 'video' && !s.poster);
   return (
     <Section title="Aparência do catálogo (capa e textos)">
       <div className="bg-neutral-950 border border-neutral-800 p-4 mb-4">
-        <div className="text-[12px] text-neutral-500 mb-3">Capa: até 3 fotos que passam em transição. Use fotos na vertical ou quadradas, com a modelo no centro (no celular a foto é cortada em formato vertical; no computador, em faixa larga). A 2ª e a 3ª foto só são baixadas quando chega a vez delas, para não gastar tráfego.</div>
+        <div className="text-[12px] text-neutral-500 mb-3">Capa: até 3 itens (foto ou vídeo) que passam em transição. Foto: vertical ou quadrada, com a modelo no centro. Vídeo: MP4 sem som, 720p, curto (até 15 s) e com até 8 MB; cada vídeo precisa de uma <b>foto de capa</b> (aparece enquanto ele carrega e para quem está com economia de dados). A 2ª e a 3ª só são baixadas quando chega a vez delas.</div>
         <div className="flex flex-wrap gap-3 mb-3">
-          {f.heroImages.map((u, i) => (
-            <div key={u} className="w-28">
-              <img src={thumb(u)} alt={'Capa ' + (i + 1)} className="w-28 h-36 object-cover border border-neutral-700" />
+          {slides.map((s, i) => (
+            <div key={s.url + i} className="w-28">
+              <div className="relative w-28 h-36 border border-neutral-700 bg-neutral-900 overflow-hidden">
+                {thumb(s) ? <img src={thumb(s)} alt={'Capa ' + (i + 1)} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-[11px] text-yellow-300 text-center p-2">falta a foto de capa do vídeo</div>}
+                {s.type === 'video' && <span className="absolute top-1 left-1 bg-black/80 text-white text-[10px] px-1.5 py-0.5">▶ VÍDEO</span>}
+              </div>
+              {s.type === 'video' && (
+                <label className="block text-center text-[11px] text-neutral-300 underline cursor-pointer mt-1">
+                  {s.poster ? 'Trocar foto de capa' : 'Enviar foto de capa'}
+                  <input type="file" accept="image/*,.heic,.heif" className="hidden" disabled={busy} onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; setPoster(i, fl); }} />
+                </label>
+              )}
               <div className="flex justify-between mt-1">
                 <button type="button" className="fw-btn-ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Mover para trás">◀</button>
-                <button type="button" className="fw-btn-ghost" onClick={() => set('heroImages', f.heroImages.filter((_, k) => k !== i))} aria-label="Remover"><Trash2 size={13} /></button>
-                <button type="button" className="fw-btn-ghost" disabled={i === f.heroImages.length - 1} onClick={() => move(i, 1)} aria-label="Mover para frente">▶</button>
+                <button type="button" className="fw-btn-ghost" onClick={() => set('heroSlides', slides.filter((_, k) => k !== i))} aria-label="Remover"><Trash2 size={13} /></button>
+                <button type="button" className="fw-btn-ghost" disabled={i === slides.length - 1} onClick={() => move(i, 1)} aria-label="Mover para frente">▶</button>
               </div>
             </div>
           ))}
-          {f.heroImages.length < 3 && (
-            <label className="w-28 h-36 border border-dashed border-neutral-600 flex items-center justify-center text-center text-[12px] text-neutral-400 cursor-pointer hover:border-white p-2">
-              {busy ? 'Enviando...' : '+ Adicionar foto da capa'}
-              <input type="file" accept="image/*,.heic,.heif" className="hidden" disabled={busy} onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; addImg(fl); }} />
-            </label>
+          {slides.length < 3 && (
+            <div className="flex flex-col gap-2">
+              <label className="w-36 h-16 border border-dashed border-neutral-600 flex items-center justify-center text-center text-[12px] text-neutral-400 cursor-pointer hover:border-white p-2">
+                {busy ? 'Enviando...' : '+ Adicionar foto'}
+                <input type="file" accept="image/*,.heic,.heif" className="hidden" disabled={busy} onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; addImg(fl); }} />
+              </label>
+              <label className="w-36 h-16 border border-dashed border-neutral-600 flex items-center justify-center text-center text-[12px] text-neutral-400 cursor-pointer hover:border-white p-2">
+                {busy ? 'Enviando...' : '+ Adicionar vídeo (MP4)'}
+                <input type="file" accept="video/mp4,.mp4" className="hidden" disabled={busy} onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; addVideo(fl); }} />
+              </label>
+            </div>
           )}
         </div>
+        {slides.length === 0 && <div className="text-[12px] text-neutral-400 mb-2">Sem itens na capa: o catálogo mostra só o título, sem foto nem vídeo.</div>}
+        {missingPoster && <div className="text-[12px] text-yellow-300 mb-2">Envie a foto de capa de cada vídeo; vídeo sem foto de capa não aparece no catálogo.</div>}
         {err && <div className="text-[12px] text-red-400 mb-2">{err}</div>}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Field label="Efeito de transição">
@@ -3289,7 +3336,7 @@ function SiteAppearance({ sb, settings, onSave }) {
         </div>
         <div className="flex items-center justify-end gap-3 mt-3">
           {saved && <span className="text-[12px] text-neutral-400">Salvo. Clique em "Publicar catálogo agora" para aparecer no site.</span>}
-          <button type="button" className="fw-btn" onClick={() => { onSave({ site: f }); setSaved(true); }}><Check size={14} />Salvar aparência</button>
+          <button type="button" className="fw-btn" disabled={busy} onClick={() => { onSave({ site: f }); setSaved(true); }}><Check size={14} />Salvar aparência</button>
         </div>
       </div>
     </Section>
