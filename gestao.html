@@ -392,6 +392,16 @@ const DEFAULT_HERO_SLIDES = [
   { type: 'video', url: 'media/capa-video-2.mp4', poster: 'media/capa-video-2-foto.jpg' },
 ];
 const HERO_VIDEO_MAX_MB = 8;
+const MUSIC_MAX_MB = 4;
+async function uploadMusic(sb, file) {
+  if (!/audio|mpeg|mp3|m4a|mp4/i.test(file.type) && !/\.(mp3|m4a)$/i.test(file.name)) throw new Error('Envie a música em MP3 ou M4A.');
+  if (file.size > MUSIC_MAX_MB * 1048576) throw new Error('Música com ' + (file.size / 1048576).toFixed(1).replace('.', ',') + ' MB. O máximo é ' + MUSIC_MAX_MB + ' MB: comprima antes (MP3 de 96 kbps tem cerca de 0,7 MB por minuto).');
+  const ext = /\.m4a$/i.test(file.name) ? 'm4a' : 'mp3';
+  const name = uid('hero') + '.' + ext;
+  const r = await sb.storage.from('product-photos').upload(name, file, { upsert: true, contentType: ext === 'm4a' ? 'audio/mp4' : 'audio/mpeg', cacheControl: '31536000' });
+  if (r.error) throw r.error;
+  return sb.storage.from('product-photos').getPublicUrl(name).data.publicUrl;
+}
 async function uploadHeroVideo(sb, file) {
   if (!/mp4/i.test(file.type) && !/\.mp4$/i.test(file.name)) throw new Error('Envie o vídeo em MP4.');
   if (file.size > HERO_VIDEO_MAX_MB * 1048576) throw new Error('Vídeo com ' + (file.size / 1048576).toFixed(1).replace('.', ',') + ' MB. O máximo é ' + HERO_VIDEO_MAX_MB + ' MB: comprima antes (720p, sem som, até 15 s).');
@@ -1138,8 +1148,9 @@ function App({ sb, session, onSignOut }) {
       const st = (data.catalogSettings && data.catalogSettings.site) || {};
       const slidesSrc = Array.isArray(st.heroSlides) ? st.heroSlides : null;
       const heroSizes = {};
+      if (st.music && keyOf(st.music) && sizeMap[keyOf(st.music)]) heroSizes[keyOf(st.music)] = sizeMap[keyOf(st.music)];
       (slidesSrc || []).forEach(s => { [keyOf(s.url), keyOf(String(s.url).replace(/_o\.jpg/, '_m.jpg')), keyOf(s.poster || '')].forEach(k => { if (k && sizeMap[k]) heroSizes[k] = sizeMap[k]; }); });
-      const siteSnap = { ...(slidesSrc ? { heroSlides: slidesSrc.filter(s => s && s.url && (s.type !== 'video' || s.poster)).slice(0, 3) } : {}), heroEffect: st.heroEffect || 'fade', heroKicker: st.heroKicker || '', heroTitle: st.heroTitle || '', heroCta: st.heroCta || '', tagline: st.tagline || '', about: st.about || '', instagram: st.instagram || '', hours: st.hours || '', cnpj: st.cnpj || '', heroSizes };
+      const siteSnap = { ...(typeof st.music === 'string' ? { music: st.music } : {}), ...(slidesSrc ? { heroSlides: slidesSrc.filter(s => s && s.url && (s.type !== 'video' || s.poster)).slice(0, 3) } : {}), heroEffect: st.heroEffect || 'fade', heroKicker: st.heroKicker || '', heroTitle: st.heroTitle || '', heroCta: st.heroCta || '', tagline: st.tagline || '', about: st.about || '', instagram: st.instagram || '', hours: st.hours || '', cnpj: st.cnpj || '', heroSizes };
       let { error } = await sb.from('catalog_public').upsert({ ...row, tabs: tabsSnap, site: siteSnap });
       if (error && /\bsite\b/i.test(error.message || '')) {
         // coluna "site" ainda não existe: publica produtos e abas, avisa que o visual novo falta
@@ -1215,7 +1226,7 @@ function App({ sb, session, onSignOut }) {
           <div className="fw-mono text-[10px] text-neutral-600 mb-2">
             {saveState === 'saving' ? 'salvando...' : saveState === 'error' ? 'erro ao salvar' : saveState === 'conflict' ? 'outro aparelho salvou: dados recarregados, refaça a última alteração' : saveState === 'synced' ? 'dados atualizados de outro aparelho' : 'dados salvos'}
           </div>
-          <div className="fw-mono text-[10px] text-neutral-600 mb-1">versão 01/12 · capa com vídeo</div>
+          <div className="fw-mono text-[10px] text-neutral-600 mb-1">versão 01/12 · capa com vídeo e música</div>
           <div className="flex gap-3 mb-2 text-[11px]">
             <button className="text-neutral-400 hover:text-white underline" onClick={() => {
               try { const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), data }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'backup-movia-' + localISO() + '.json'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { /* ignora */ }
@@ -3246,13 +3257,21 @@ function CatalogOrderManager({ products, order, tabs, onChange }) {
 }
 function SiteAppearance({ sb, settings, onSave }) {
   const st = (settings && settings.site) || {};
+  const initMusic = typeof st.music === 'string' ? st.music : undefined;
   const initSlides = Array.isArray(st.heroSlides) ? st.heroSlides : ((st.heroImages || []).length ? st.heroImages.map(u => ({ type: 'image', url: u })) : DEFAULT_HERO_SLIDES);
-  const [f, setF] = useState({ heroSlides: initSlides, heroEffect: st.heroEffect || 'fade', heroKicker: st.heroKicker || '', heroTitle: st.heroTitle || 'Feita para\no seu movimento.', heroCta: st.heroCta || 'Ver catálogo', tagline: st.tagline || 'Peças que acompanham o treino e continuam bonitas fora dele.', about: st.about || '', instagram: st.instagram || '', hours: st.hours || '', cnpj: st.cnpj || '' });
+  const [f, setF] = useState({ music: initMusic, heroSlides: initSlides, heroEffect: st.heroEffect || 'fade', heroKicker: st.heroKicker || '', heroTitle: st.heroTitle || 'Feita para\no seu movimento.', heroCta: st.heroCta || 'Ver catálogo', tagline: st.tagline || 'Peças que acompanham o treino e continuam bonitas fora dele.', about: st.about || '', instagram: st.instagram || '', hours: st.hours || '', cnpj: st.cnpj || '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState(false);
   const set = (k, v) => { setSaved(false); setF(x => ({ ...x, [k]: v })); };
   const slides = f.heroSlides;
+  const addMusic = async (file) => {
+    if (!file) return;
+    setBusy(true); setErr('');
+    try { const url = await uploadMusic(sb, file); set('music', url); }
+    catch (e) { setErr((e && e.message) || 'Não consegui enviar a música.'); }
+    setBusy(false);
+  };
   const addImg = async (file) => {
     if (!file || slides.length >= 3) return;
     setBusy(true); setErr('');
@@ -3317,6 +3336,17 @@ function SiteAppearance({ sb, settings, onSave }) {
         {slides.length === 0 && <div className="text-[12px] text-neutral-400 mb-2">Sem itens na capa: o catálogo mostra só o título, sem foto nem vídeo.</div>}
         {missingPoster && <div className="text-[12px] text-yellow-300 mb-2">Envie a foto de capa de cada vídeo; vídeo sem foto de capa não aparece no catálogo.</div>}
         {err && <div className="text-[12px] text-red-400 mb-2">{err}</div>}
+        <div className="border border-neutral-800 p-3 mb-4">
+          <div className="text-[13px] text-neutral-200 mb-1">Música do catálogo</div>
+          <div className="text-[12px] text-neutral-500 mb-2">Começa a tocar quando a cliente dá o primeiro toque no site, e ela pode desligar pelo ícone de som no topo. Use uma música livre de direitos (ou com autorização), em MP3 ou M4A de até 4 MB.</div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-[12px] text-neutral-300">{f.music === undefined ? 'Atual: música padrão do código (musica-capa.mp3)' : f.music === '' ? 'Atual: sem música' : 'Atual: música enviada por você'}</span>
+            {f.music && <audio controls preload="none" src={f.music} style={{ height: 32 }} />}
+            <label className="fw-btn-ghost cursor-pointer">{busy ? 'Enviando...' : 'Trocar música'}<input type="file" accept="audio/mpeg,audio/mp4,.mp3,.m4a" className="hidden" disabled={busy} onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; addMusic(fl); }} /></label>
+            {f.music !== '' && <button type="button" className="fw-btn-ghost" onClick={() => set('music', '')}>Sem música</button>}
+            {f.music !== undefined && <button type="button" className="fw-btn-ghost" onClick={() => set('music', undefined)}>Voltar à música padrão</button>}
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Field label="Efeito de transição">
             <select className="fw-input" value={f.heroEffect} onChange={e => set('heroEffect', e.target.value)}>
