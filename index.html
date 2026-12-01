@@ -521,10 +521,11 @@ function HeroSlider({ slides: allSlides, effect, kicker, title, onCta, ctaLabel 
           <div key={s.url} className="hero-slide" style={slideStyle(i)} aria-hidden={i !== idx}>
             {s.type === 'video' ? (
               <>
-                {s.poster && <img src={s.poster} alt="" onError={() => fail(s)} decoding="async" fetchpriority={i === 0 ? 'high' : 'low'} loading={i === 0 ? 'eager' : 'lazy'} />}
+                {s.poster && <img src={s.poster} alt="" aria-hidden="true" decoding="async" loading="lazy" style={{ filter: 'blur(28px) brightness(.95)', transform: 'scale(1.25)' }} />}
+                {s.poster && <img src={s.poster} alt="" onError={() => fail(s)} decoding="async" fetchpriority={i === 0 ? 'high' : 'low'} loading={i === 0 ? 'eager' : 'lazy'} style={{ position: 'absolute', inset: 0, objectFit: 'contain' }} />}
                 {!noVideo && (
                   <video ref={el => { if (el) { el.muted = true; vref.current[i] = el; } }} onError={() => { if (!s.poster) fail(s); }} src={s.url} muted playsInline loop preload={i <= idx ? 'auto' : 'none'} aria-hidden="true" tabIndex={-1}
-                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
                 )}
               </>
             ) : (
