@@ -493,7 +493,7 @@ function livePromoFor(tabs, p, now) {
   (tabs || []).forEach(tb => {
     if (!tb || tb.kind !== 'promo' || tabState(tb, now) !== 'live') return;
     const pr = Number((tb.prices || {})[p.id]);
-    if (pr > 0 && pr < Number(p.retail) && (!best || pr < best.price)) best = { price: pr, tabId: tb.id, name: tb.name };
+    if (pr > 0 && (!(Number(p.retail) > 0) || pr < Number(p.retail)) && (!best || pr < best.price)) best = { price: pr, tabId: tb.id, name: tb.name };
   });
   return best;
 }
@@ -508,6 +508,16 @@ function reserveItems(products, items) {
     return { ...i, applied };
   });
   return { products: out, items: its };
+}
+// aplica o preço promocional vigente nos itens que ainda estão com preço cheio
+function repriceItems(items, products, tabs, at) {
+  return items.map(i => {
+    if (i.promoName) return i;
+    const prod = products.find(p => p.id === i.productId); if (!prod) return i;
+    const pr = livePromoFor(tabs, prod, at);
+    if (!pr || pr.price >= i.price) return i;
+    return { ...i, price: pr.price, basePrice: i.basePrice > i.price ? i.basePrice : i.price, promoTabId: pr.tabId, promoName: pr.name };
+  });
 }
 function releaseItems(products, items) {
   const out = products.map(p => ({ ...p, variants: p.variants.map(v => ({ ...v })) }));
@@ -744,7 +754,8 @@ function App({ sb, session, onSignOut }) {
           const nm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
           rows.forEach(r => {
             if (known.has(r.id) || !Array.isArray(r.lines)) return;
-            const r0 = reserveItems(products, r.lines.map(l => ({ productId: l.productId, productName: l.name, color: l.color, size: l.size, qty: Number(l.qty) || 1, price: Number(l.price) || 0, basePrice: Number(l.basePrice) || Number(l.price) || 0, promoTabId: l.promoTabId || null, promoName: l.promoName || null })));
+            const raw = r.lines.map(l => ({ productId: l.productId, productName: l.name, color: l.color, size: l.size, qty: Number(l.qty) || 1, price: Number(l.price) || 0, basePrice: Number(l.basePrice) || Number(l.price) || 0, promoTabId: l.promoTabId || null, promoName: l.promoName || null }));
+            const r0 = reserveItems(products, repriceItems(raw, products, d.catalogTabs, new Date(r.created_at).getTime()));
             products = r0.products;
             const cl = d.clients.find(c => nm(c.name) === nm(r.customer));
             orders.push({ id: uid('order'), source: 'catalogo', catalogId: r.id, date: localISO(new Date(r.created_at)), createdAt: r.created_at, clientId: cl ? cl.id : null, clientName: r.customer || 'Cliente do catálogo', items: r0.items, status: 'pendente', payment: r.payment || '', coupon: r.coupon || '', discount: Number(r.discount) || 0, notes: '' });
@@ -1169,7 +1180,7 @@ function App({ sb, session, onSignOut }) {
           <div className="fw-mono text-[10px] text-neutral-600 mb-2">
             {saveState === 'saving' ? 'salvando...' : saveState === 'error' ? 'erro ao salvar' : saveState === 'conflict' ? 'outro aparelho salvou: dados recarregados, refaça a última alteração' : saveState === 'synced' ? 'dados atualizados de outro aparelho' : 'dados salvos'}
           </div>
-          <div className="fw-mono text-[10px] text-neutral-600 mb-1">versão 01/12 · pedidos com aprovação</div>
+          <div className="fw-mono text-[10px] text-neutral-600 mb-1">versão 01/12 · pedidos com aprovação v2</div>
           <div className="flex gap-3 mb-2 text-[11px]">
             <button className="text-neutral-400 hover:text-white underline" onClick={() => {
               try { const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), data }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'backup-movia-' + localISO() + '.json'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { /* ignora */ }
@@ -4288,6 +4299,7 @@ function CatalogOrderCard({ o, products, clients, catalogTabs, onApprove, onReje
   const sub = o.items.reduce((s, i) => s + i.price * i.qty, 0);
   const total = Math.max(0, sub - (o.discount || 0));
   const parcelado = payMethod === 'credito' || payMethod === 'crediario';
+  const needPromo = o.items.some(i => !i.promoName && (() => { const pr = products.find(p => p.id === i.productId); const lp = pr && livePromoFor(catalogTabs, pr, Date.now()); return lp && lp.price < i.price; })());
   const hhmm = o.createdAt ? new Date(o.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : o.date;
   const addItem = () => {
     if (!sp || !pick.color || !pick.size || !pick.qty) return;
@@ -4365,6 +4377,7 @@ function CatalogOrderCard({ o, products, clients, catalogTabs, onApprove, onReje
         <div className="flex flex-wrap gap-2">
           <button className="fw-btn" onClick={() => setMode('approve')}><Check size={14} />Aprovar</button>
           <button className="fw-btn-ghost" onClick={() => { setItems(o.items); setMode('edit'); }}>Editar</button>
+          {needPromo && <button className="fw-btn-ghost" onClick={() => onEditItems(o.id, repriceItems(o.items, products, catalogTabs, Date.now()))}>Aplicar preço promocional vigente</button>}
           <button className="fw-btn-ghost" onClick={() => { if (confirm('Reprovar este pedido? As peças voltam para o estoque.')) onReject(o.id); }}>Reprovar</button>
         </div>
       )}
@@ -4451,13 +4464,14 @@ function OrdersTab({ products, clients, orders, catalogTabs, onApprove, onReject
       <Section title="Pedidos">
         <div className="bg-neutral-950 border border-neutral-800 overflow-x-auto">
           <table className="w-full fw-table">
-            <thead><tr><th>Data</th><th>Cliente</th><th>Itens</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Data</th><th>Cliente</th><th>Itens</th><th>Valor</th><th>Status</th><th></th></tr></thead>
             <tbody>
-              {others.length === 0 && <tr><td colSpan={5} className="text-neutral-600 text-center py-6">Nenhum pedido registrado.</td></tr>}
+              {others.length === 0 && <tr><td colSpan={6} className="text-neutral-600 text-center py-6">Nenhum pedido registrado.</td></tr>}
               {[...others].reverse().map(o => (
                 <tr key={o.id}>
                   <td>{o.date}</td><td>{o.clientName}</td>
-                  <td>{o.source === 'catalogo' && <span className="text-[10px] border border-neutral-700 text-neutral-300 px-1.5 py-0.5 rounded mr-1">catálogo</span>}{o.items.map(i => `${i.productName} (${i.color}/${i.size} x${i.qty})${i.promoName ? ' [promo ' + i.promoName + ']' : ''}`).join(', ')}</td>
+                  <td>{o.source === 'catalogo' && <span className="text-[10px] border border-neutral-700 text-neutral-300 px-1.5 py-0.5 rounded mr-1">catálogo</span>}{o.items.map(i => `${i.productName} (${i.color}/${i.size} x${i.qty}${i.price ? ' · ' + formatBRL(i.price) : ''})${i.promoName ? ' [PROMO ' + i.promoName + ']' : ''}`).join(', ')}</td>
+                  <td className="whitespace-nowrap">{o.source === 'catalogo' ? (() => { const tot = Math.max(0, o.items.reduce((s, i) => s + i.price * i.qty, 0) - (o.discount || 0)); const pn = [...new Set(o.items.filter(i => i.promoName).map(i => i.promoName))]; return <span><b>{formatBRL(tot)}</b>{o.discount > 0 && <span className="block text-[10px] text-neutral-500">cupom −{formatBRL(o.discount)}</span>}{pn.length > 0 && <span className="block text-[10px] text-yellow-300">PROMO: {pn.join(', ')}</span>}</span>; })() : <span className="text-neutral-600">—</span>}</td>
                   <td>
                     {o.source === 'catalogo' ? (
                       <span className="whitespace-nowrap">
