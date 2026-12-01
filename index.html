@@ -817,7 +817,14 @@ function App() {
           p_total: total,
           p_summary: buildMessage(),
           p_birth_date: birthValid ? birthDate : null,
-          p_birth_consent: birthValid
+          p_birth_consent: birthValid,
+          p_lines: cart.map(i => {
+            const tb = i.promoTab && Array.isArray(catalog.tabs) ? catalog.tabs.find(x => x.id === i.promoTab) : null;
+            return { productId: i.productId, name: i.name, color: i.color, size: i.size, qty: i.qty, price: i.price, basePrice: i.oldPrice || i.price, promoTabId: i.promoTab || null, promoName: tb ? tb.name : null };
+          }),
+          p_payment: payment,
+          p_coupon: appliedCoupon ? appliedCoupon.code : null,
+          p_discount: discountAmount
         });
       } catch (e) { /* ignora */ }
       window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
