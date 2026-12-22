@@ -3448,6 +3448,125 @@ function CatalogTab({ sb, onReplacePhotos, products, settings, order, onOrder, t
 // ---------- Coupons ----------
 const EMPTY_COUPON_FORM = { code: '', discount_type: 'percent', discount_value: '', valid_until: '', max_uses: '' };
 
+// ---------- Cupom do jogo "Corre, movia." ----------
+function GameCouponCard({ sb }) {
+  const [cfg, setCfg] = useState(undefined); // undefined = carregando, null = falta o SQL
+  const [claims, setClaims] = useState([]);
+  const [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    const { data, error } = await sb.from('game_config').select('*').eq('id', 1).maybeSingle();
+    if (error || !data) { setCfg(null); return; }
+    setCfg(data);
+    const { data: rows } = await sb.from('game_claims').select('id,name,phone,ip_hash,marketing_ok,score,code,coupon_id,created_at,coupons(current_uses,valid_until)').order('created_at', { ascending: false }).limit(50);
+    setClaims(rows || []);
+  };
+  useEffect(() => { load(); }, []);
+
+  if (cfg === undefined) return null;
+  if (cfg === null) {
+    return (
+      <Section title="Cupom do jogo">
+        <div className="bg-neutral-950 border border-neutral-800 p-4 mb-6 text-[13px] text-neutral-400">Para ligar o jogo ao sistema, rode o arquivo 1-jogo-cupom.sql no Supabase e recarregue esta página.</div>
+      </Section>
+    );
+  }
+
+  const set = (k, v) => { setMsg(''); setCfg(c => ({ ...c, [k]: v })); };
+  const save = async (active) => {
+    const n = k => Number(cfg[k]);
+    const int = (k, a, b) => Number.isInteger(n(k)) && cfg[k] !== '' && n(k) >= a && n(k) <= b;
+    if (!(n('discount_value') > 0)) return setMsg('Informe um desconto maior que zero.');
+    if (cfg.discount_type === 'percent' && n('discount_value') > 100) return setMsg('O percentual vai até 100.');
+    if (!(n('min_order') >= 0)) return setMsg('O pedido mínimo não pode ser negativo.');
+    if (!int('valid_days', 1, 365)) return setMsg('A validade vai de 1 a 365 dias.');
+    if (!int('goal', 500, 10000)) return setMsg('A meta vai de 500 a 10.000 pontos.');
+    if (!int('daily_limit', 1, 1000)) return setMsg('O limite por dia vai de 1 a 1.000 cupons.');
+    setSaving(true);
+    const { data, error } = await sb.from('game_config').update({
+      active, discount_type: cfg.discount_type, discount_value: n('discount_value'), min_order: n('min_order'),
+      valid_days: n('valid_days'), goal: n('goal'), daily_limit: n('daily_limit'), one_per_ip: !!cfg.one_per_ip,
+      updated_at: new Date().toISOString(),
+    }).eq('id', 1).select().maybeSingle();
+    setSaving(false);
+    if (error || !data) return setMsg('Erro ao salvar: ' + ((error && error.message) || 'sem permissão'));
+    setCfg(data);
+    setMsg(active ? 'Salvo. O jogo está entregando cupons com estas regras.' : 'Salvo. O jogo não está entregando cupons.');
+  };
+  // Exceção: deixa a cliente (ou alguém da mesma conexão) ganhar de novo
+  const release = async (c) => {
+    if (!window.confirm(`Liberar um novo cupom para ${c.name || fone(c.phone)}? O cupom ${c.code}, se ainda não foi usado, deixa de valer.`)) return;
+    if (c.coupon_id && !(c.coupons && c.coupons.current_uses > 0)) {
+      const { error } = await sb.from('coupons').update({ active: false }).eq('id', c.coupon_id);
+      if (error) return setMsg('Erro ao liberar: ' + error.message);
+    }
+    const { error } = await sb.from('game_claims').delete().eq('id', c.id);
+    if (error) return setMsg('Erro ao liberar: ' + error.message);
+    setMsg('Liberado: a cliente já pode ganhar de novo.');
+    load();
+  };
+  const field = (label, k, extra) => (
+    <Field label={label}><input type="number" className="fw-input" value={cfg[k]} onChange={e => set(k, e.target.value)} {...extra} /></Field>
+  );
+  const fone = p => p.length === 11 ? `(${p.slice(0, 2)}) ${p.slice(2, 7)}-${p.slice(7)}` : p;
+
+  return (
+    <Section title="Cupom do jogo">
+      <div className="bg-neutral-950 border border-neutral-800 p-4 mb-6">
+        <div className="text-[13px] text-neutral-400 mb-4">
+          {cfg.active ? 'Entregando cupons.' : 'Cupons pausados.'} Cada cliente ganha um único cupom, com código próprio e de um uso só. Mudanças valem para os próximos cupons.{' '}
+          <a href="jogo.html" target="_blank" rel="noreferrer" className="underline text-neutral-200">Abrir o jogo</a>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <Field label="Tipo de desconto">
+            <select className="fw-input" value={cfg.discount_type} onChange={e => set('discount_type', e.target.value)}>
+              <option value="fixed">Valor fixo (R$)</option>
+              <option value="percent">Percentual (%)</option>
+            </select>
+          </Field>
+          {field(cfg.discount_type === 'percent' ? 'Percentual de desconto' : 'Valor do desconto (R$)', 'discount_value', { step: '0.01', min: '0.01' })}
+          {field('Pedido mínimo (R$)', 'min_order', { step: '0.01', min: '0' })}
+          {field('Validade (dias)', 'valid_days', { min: '1' })}
+          {field('Meta de pontos', 'goal', { min: '500', step: '100' })}
+          {field('Máximo de cupons por dia', 'daily_limit', { min: '1' })}
+        </div>
+        <label className="flex items-start gap-2 mb-4 text-[13px] text-neutral-300 cursor-pointer">
+          <input type="checkbox" className="mt-0.5 w-4 h-4 shrink-0" checked={!!cfg.one_per_ip} onChange={e => set('one_per_ip', e.target.checked)} />
+          <span>Barrar também pela conexão (IP). O WhatsApp já é sempre conferido. Desmarque se clientes diferentes no mesmo Wi-Fi estiverem sendo barradas.</span>
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="fw-btn" disabled={saving} onClick={() => save(cfg.active)}><Check size={14} /> Salvar</button>
+          <button type="button" className="fw-btn-ghost" disabled={saving} onClick={() => save(!cfg.active)}>{cfg.active ? 'Pausar cupons' : 'Salvar e ativar cupons'}</button>
+          {msg && <span role="status" className="text-[12px] text-neutral-300">{msg}</span>}
+        </div>
+        {claims.length > 0 && (
+          <div className="overflow-x-auto mt-5">
+            <table className="w-full fw-table">
+              <thead><tr><th>Ganhou em</th><th>Nome</th><th>WhatsApp</th><th>IP lido</th><th>Aceita promoções</th><th>Cupom</th><th>Pontos</th><th>Usado</th><th></th></tr></thead>
+              <tbody>
+                {claims.map(c => (
+                  <tr key={c.id}>
+                    <td>{new Date(c.created_at).toLocaleDateString('pt-BR')}</td>
+                    <td>{c.name || '—'}</td>
+                    <td className="whitespace-nowrap">{fone(c.phone)}</td>
+                    <td>{c.ip_hash ? 'Sim' : 'Não'}</td>
+                    <td>{c.marketing_ok ? 'Sim' : 'Não'}</td>
+                    <td className="fw-mono">{c.code}</td>
+                    <td>{c.score}</td>
+                    <td>{c.coupons && c.coupons.current_uses > 0 ? 'Sim' : 'Não'}</td>
+                    <td><button type="button" className="fw-btn-ghost" onClick={() => release(c)}>Liberar</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 function CouponsTab({ sb }) {
   const [coupons, setCoupons] = useState(null);
   const [form, setForm] = useState(EMPTY_COUPON_FORM);
@@ -3458,7 +3577,7 @@ function CouponsTab({ sb }) {
     try {
       const { data, error } = await sb.from('coupons').select('*').eq('user_id', SHARED_STORE_ID).order('created_at', { ascending: false });
       if (error) throw error;
-      setCoupons(data || []);
+      setCoupons((data || []).filter(c => c.origin !== 'jogo')); // os do jogo aparecem no quadro próprio
     } catch (e) {
       console.error('Erro ao carregar cupons:', e);
       setCoupons([]);
@@ -3518,6 +3637,7 @@ function CouponsTab({ sb }) {
 
   return (
     <div>
+      <GameCouponCard sb={sb} />
       <Section title={editingId ? 'Editando cupom' : 'Cadastro de cupons'}>
         <form onSubmit={submit} className="bg-neutral-950 border border-neutral-800 p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-4">
           <Field label="Código do cupom"><input className="fw-input" style={{ textTransform: 'uppercase' }} value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value.toUpperCase().replace(/\s+/g, '') }))} placeholder="MOVIA10" /></Field>
